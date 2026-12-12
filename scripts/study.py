@@ -2,13 +2,13 @@
 """Single-host learning/research workbench launcher (Python 3.12, Node 24)."""
 
 import argparse
-import asyncio
 import importlib.util
 import os
 from pathlib import Path
 import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -142,15 +142,8 @@ def main(argv=None):
             )
         print("Modules and imports: OK")
         return
-    if args.codex_login:
-        from deeptutor.services.codex_auth import get_codex_oauth_service
-
-        try:
-            asyncio.run(get_codex_oauth_service().refresh_models())
-        except Exception:
-            raise SystemExit(
-                "Could not refresh the Codex model catalog. Sign in through Codex and check the network."
-            )
+    # CodexCatalogRefreshScheduler refreshes the current owner's models when
+    # due. Opening local documents does not depend on a provider round trip.
     if not args.dev:
         os.environ["DEEPTUTOR_NEXT_DIST_DIR"] = ".next-study"
         if not (ROOT / "web/.next-study/BUILD_ID").exists():
@@ -186,17 +179,6 @@ def main(argv=None):
                 cwd=ROOT,
             )
         )
-        for _ in range(120):
-            if processes[backend_index].poll() is not None:
-                raise RuntimeError("Backend failed to start")
-            try:
-                with urlopen(f"{backend_url}/health/ready", timeout=1) as response:
-                    if response.status == 200:
-                        break
-            except Exception:
-                time.sleep(0.5)
-        else:
-            raise RuntimeError("Backend readiness check timed out")
         frontend_command = (
             [
                 npm,
@@ -218,6 +200,29 @@ def main(argv=None):
                 env={**os.environ, "HOSTNAME": "127.0.0.1", "PORT": str(args.port)},
             )
         )
+        # Both processes start together. Never publish a new launch link
+        # until the API has completed migration and the production UI listens.
+        deadline = time.monotonic() + 90
+        api_ready = False
+        while time.monotonic() < deadline:
+            if processes[backend_index].poll() is not None:
+                raise RuntimeError("Backend failed to start")
+            if not args.dev and processes[-1].poll() is not None:
+                raise RuntimeError("Frontend failed to start")
+            try:
+                if not api_ready:
+                    with urlopen(f"{backend_url}/health/ready", timeout=1) as response:
+                        api_ready = response.status == 200
+                if api_ready:
+                    if not args.dev:
+                        with socket.create_connection(("127.0.0.1", args.port), timeout=1):
+                            pass
+                    break
+            except OSError:
+                pass
+            time.sleep(0.2)
+        else:
+            raise RuntimeError("Workspace readiness check timed out")
         from deeptutor.core.local_access import local_launch_url
 
         launch_url = local_launch_url(

@@ -1,7 +1,7 @@
 "use client";
 import { useKeyedState } from "@/hooks/useKeyedState";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useBinarySource } from "./useBinarySource";
@@ -20,7 +20,7 @@ interface SheetModel {
 
 /**
  * Browser fallback when server-side PDF conversion is unavailable. Each
- * worksheet is rendered via exceljs as a lightweight table with a sheet tab
+ * worksheet is parsed with a web worker and shown as a table with a sheet tab
  * strip. It shows cached cell text but not the workbook's visual formatting.
  */
 export default function XlsxPreview({ url }: { url: string }) {
@@ -37,33 +37,24 @@ export default function XlsxPreview({ url }: { url: string }) {
     let cancelled = false;
     (async () => {
       try {
-        const mod = await import("exceljs");
-        const ExcelJS = (mod as unknown as { default?: typeof mod }).default ?? mod;
+        const { default: readWorkbook } = await import("read-excel-file/browser");
         if (cancelled) return;
-        const wb = new ExcelJS.Workbook();
-        await wb.xlsx.load(src.buffer);
+        const sheets = await readWorkbook(src.buffer, { trim: false });
         if (cancelled) return;
-
-        const parsed: SheetModel[] = wb.worksheets.map((ws) => {
-          const colCount = Math.min(ws.columnCount || 0, MAX_COLS);
-          const rows: string[][] = [];
-          let truncated = ws.columnCount > MAX_COLS;
-          ws.eachRow({ includeEmpty: true }, (row, rowNumber) => {
-            if (rowNumber > MAX_ROWS) {
-              truncated = true;
-              return;
-            }
-            const cells: string[] = [];
-            for (let c = 1; c <= colCount; c += 1) {
-              const text = row.getCell(c).text;
-              cells.push(typeof text === "string" ? text : String(text ?? ""));
-            }
-            rows.push(cells);
-          });
-          return { name: ws.name, rows, truncated };
+        const parsed: SheetModel[] = sheets.map(({ sheet, data }) => {
+          const visible = data.slice(0, MAX_ROWS);
+          const width = Math.max(0, ...visible.map((row) => row.length));
+          const rows = visible.map((row) =>
+            Array.from({ length: Math.min(width, MAX_COLS) }, (_, i) => {
+              const value = row[i];
+              if (value instanceof Date) return value.toISOString().replace(/T00:00:00\.000Z$/, "");
+              return value == null ? "" : String(value);
+            }),
+          );
+          return { name: sheet, rows, truncated: data.length > MAX_ROWS || width > MAX_COLS };
         });
         if (cancelled) return;
-        setSheets(parsed.length ? parsed : []);
+        setSheets(parsed);
         setActive(0);
       } catch {
         if (!cancelled) setFailed(true);

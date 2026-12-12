@@ -45,12 +45,11 @@
     "date-fns": "^4.4.0",
     "docx-preview": "^0.3.7",
     "epubjs": "^0.3.93",
-    "exceljs": "^4.4.0",
     "framer-motion": "^12.24.0",
     "html2canvas": "^1.4.1",
-    "i18next": "^25.8.0",
+    "i18next": "^26.3.4",
     "jspdf": "^4.2.0",
-    "katex": "0.16.27",
+    "katex": "0.19.1",
     "lucide-react": "^0.562.0",
     "mdast-util-from-markdown": "^2.0.2",
     "mermaid": "^11.14.0",
@@ -62,6 +61,7 @@
     "react-i18next": "^16.5.3",
     "react-markdown": "^10.1.0",
     "react-syntax-highlighter": "^16.1.1",
+    "read-excel-file": "^9.3.26",
     "rehype-katex": "^7.0.1",
     "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.0",
@@ -69,6 +69,8 @@
     "tailwind-merge": "^3.4.0"
   },
   "overrides": {
+    "katex": "$katex",
+    "dompurify": "3.5.1",
     "epubjs": {
       "@xmldom/xmldom": "^0.9.12"
     }

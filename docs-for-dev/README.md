@@ -1,7 +1,7 @@
 # DeepTutor developer and agent handbook
 
 Start here to install, diagnose, or change DeepTutor. This handbook describes
-the **1.7.0 source tree**; use the documentation from the same tag when working
+the **1.7.6 personal fork**. Use the documentation from the same tag when working
 on another release. The version authority is
 [`deeptutor/__version__.py`](../deeptutor/__version__.py). Commands below run
 from the repository root unless a page says otherwise.
@@ -10,6 +10,7 @@ from the repository root unless a page says otherwise.
 
 | Your task | Read in order | Completion evidence |
 | --- | --- | --- |
+| Evaluate personal learning and research | [Learning continuity](EVALUATE_CONTINUITY.md) → [Paper review](PAPER_REVIEW.md) | Scoped recall and traceable reviewer feedback |
 | Install and configure the app | [Agent setup](AGENT_SETUP.md) → [Storage](DATA_STORAGE.md) | Dependencies, module readiness, actual model response, reachable app |
 | Fix an existing installation | [Setup troubleshooting](AGENT_SETUP.md#6-troubleshooting) → the relevant topic below | Original failing action works in the same instance and workspace |
 | Develop a change | [Development](DEVELOPMENT.md) → [Architecture](ARCHITECTURE.md) → [Testing](TESTING.md) | Focused regression and applicable project checks |

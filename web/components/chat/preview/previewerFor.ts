@@ -46,7 +46,7 @@ export interface FilePreviewSource {
   id?: string;
 }
 
-// OOXML formats with a browser fallback (docx-preview / exceljs).
+// OOXML formats with a browser fallback (docx-preview / read-excel-file).
 const DOCX_EXTS = new Set([".docx", ".docm"]);
 const XLSX_EXTS = new Set([".xlsx", ".xlsm"]);
 // PowerPoint and legacy Office formats use extracted text if PDF conversion

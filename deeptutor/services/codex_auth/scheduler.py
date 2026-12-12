@@ -48,7 +48,8 @@ class CodexCatalogRefreshScheduler:
         from deeptutor.multi_user.models import LOCAL_ADMIN_ID, CurrentUser
 
         candidate_ids: list[str] = []
-        if _has_credentials(paths.get_admin_path_service().get_user_root()):
+        local_codex = os.environ.get("DEEPTUTOR_USE_CODEX_LOGIN") == "1"
+        if local_codex or _has_credentials(paths.get_admin_path_service().get_user_root()):
             candidate_ids.append(LOCAL_ADMIN_ID)
         root = paths.SYSTEM_ROOT / paths.USER_SECRETS_DIRNAME
         _assert_safe_directory(paths.SYSTEM_ROOT)
@@ -65,7 +66,8 @@ class CodexCatalogRefreshScheduler:
             try:
                 if owner_id == LOCAL_ADMIN_ID:
                     if not (
-                        _has_credentials(paths.get_admin_path_service().get_user_root())
+                        local_codex
+                        or _has_credentials(paths.get_admin_path_service().get_user_root())
                         or _has_credentials(root / LOCAL_ADMIN_ID)
                     ):
                         continue

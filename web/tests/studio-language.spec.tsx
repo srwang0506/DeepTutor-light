@@ -46,7 +46,9 @@ function WorkspaceExample() {
 it('keeps English interface resources free of Chinese source text', () => {
   // Language names retain their native spelling in the language picker.
   const untranslated = Object.entries({ ...english, ...englishWorkbench })
-    .filter(([key, value]) => key !== 'language.chinese' && /[\u3400-\u9fff]/.test(value))
+    .filter(([key, value]) =>
+      !['language.chinese', 'language.chinese_traditional'].includes(key) &&
+      /[\u3400-\u9fff]/.test(value))
     .map(([key]) => key)
   expect(untranslated).toEqual([])
 })

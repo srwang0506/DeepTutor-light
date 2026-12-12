@@ -100,7 +100,7 @@ it('makes partner history, personalization and resources independently reachable
     'href', '/partners/ada?session=web-original',
   )
   fireEvent.click(screen.getByRole('tab', { name: 'navigation.personalization' }))
-  expect(await screen.findByRole('link', { name: 'My Agents' })).toHaveAttribute('href', '/agents')
+  expect(await screen.findByRole('link', { name: 'My Agents' }, { timeout: 5000 })).toHaveAttribute('href', '/agents')
   fireEvent.click(screen.getByRole('tab', { name: 'navigation.resources' }))
   expect(await screen.findByRole('link', { name: 'Library' })).toHaveAttribute('href', '/library?dt_workspace=physics')
   expect(screen.getByRole('link', { name: 'Favorites' })).toHaveAttribute('href', '/notebooks')

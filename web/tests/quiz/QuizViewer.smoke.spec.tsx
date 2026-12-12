@@ -92,7 +92,7 @@ const shortAnswerQuestion: QuizQuestion = {
 function renderViewer(questions: QuizQuestion[], props: {
   sessionId?: string | null;
   turnId?: string | null;
-} = {}, Viewer = QuizViewer) {
+} = {}, Viewer: typeof LegacyQuizViewer = QuizViewer) {
   return render(
     <StrictMode>
       <Viewer

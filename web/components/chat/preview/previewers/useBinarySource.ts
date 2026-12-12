@@ -4,8 +4,8 @@ import { useKeyedState } from "@/hooks/useKeyedState";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
 
-// Ceiling for an in-browser office render. docx-preview / exceljs both hold
-// the whole document in memory and lay it out synchronously, so a huge file
+// Ceiling for an in-browser office render. docx-preview / read-excel-file both hold
+// the whole document in memory while parsing, so a huge file
 // would freeze the tab — past this we steer the user to Download instead.
 const MAX_BYTES = 25 * 1024 * 1024; // 25 MB
 
@@ -16,7 +16,7 @@ export type BinarySourceState =
 
 /**
  * Fetch the bytes at *url* as an ArrayBuffer for a client-side office
- * renderer (docx-preview / exceljs). Size-guards via the content-length
+ * renderer (docx-preview / read-excel-file). Size-guards via the content-length
  * header and aborts on unmount / url change. Mirrors {@link useTextSource}
  * but yields raw bytes instead of decoded text.
  */

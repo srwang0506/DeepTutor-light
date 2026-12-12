@@ -35,6 +35,19 @@ class LocalCodexCredentialStore(CodexCredentialStore):
     def __init__(self, user_root: Path, auth_path: Path):
         super().__init__(user_root)
         self.auth_path = auth_path
+        # A local Codex session and an independent DeepTutor OAuth account
+        # may coexist. They must never share a catalog, lease or backoff.
+        self.state_path = self.root / "local-state.v1.json"
+        self.catalog_cache_path = self.root / "local-models-cache.v1.json"
+
+    def _read_state_unlocked(self):
+        state = super()._read_state_unlocked()
+        generation = self.current_generation()
+        if state["generation"] != generation:
+            # The external login rotates independently of the native store.
+            # Recheck it while holding the catalog lock before publication.
+            return {"schema_version": state["schema_version"], "generation": generation}
+        return state
 
     def load_credentials(self) -> CodexCredentials | None:
         try:

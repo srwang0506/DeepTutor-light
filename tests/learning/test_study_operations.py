@@ -102,6 +102,15 @@ def test_local_codex_bridge_never_copies_or_mutates_refresh_token(tmp_path, monk
     store = LocalCodexCredentialStore(tmp_path / "app", auth)
     credentials = store.load_credentials()
     assert credentials.refresh_token == "managed-by-local-codex"
+    assert store.try_acquire_catalog_refresh_lease("local", 100, 60, credentials.generation)
+    assert not store.try_acquire_catalog_refresh_lease("other", 101, 60, credentials.generation)
+    assert not (store.root / "state.v1.json").exists()
+    rotated = json.loads(original)
+    rotated["tokens"]["access_token"] = token(3000000100)
+    auth.write_text(json.dumps(rotated))
+    assert not store.try_acquire_catalog_refresh_lease("stale", 201, 60, credentials.generation)
+    assert store.try_acquire_catalog_refresh_lease("rotated", 201, 60, store.current_generation())
+    auth.write_bytes(original)
     with pytest.raises(CodexAuthError, match="managed"):
         store.clear_credentials()
     assert auth.read_bytes() == original

@@ -6,6 +6,17 @@ workspace checks the password and issues its own secure, HttpOnly session
 cookie. Pages receives neither the password nor the cookie. The application,
 API, downloads and WebSocket upgrades require a valid server session.
 
+The unlisted Pages entry begins a password-free readiness check as soon as
+it opens. If the host is asleep, the form waits for readiness before sending
+the password. Cancelling clears the field and stops the pending sign-in.
+On Render Free the host can sleep after 15 idle minutes. Allow roughly a
+minute for provisioning, plus any time needed to restore the workspace.
+
+Use `/health/ready` to measure server readiness separately from the time
+to display the form. The API loads feature modules on demand and warms
+frequent routes in the background. Versioned Next.js assets use private
+browser caching and still pass through the session check on the server.
+
 ## Deploy on a Linux server
 
 Point a DNS hostname to the server. Set `DEEPTUTOR_DOMAIN` to that hostname

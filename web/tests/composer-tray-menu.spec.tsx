@@ -56,6 +56,7 @@ it('navigates the options and returns focus to the trigger with Escape', async (
 })
 
 it('does not start folding the tray when dragging inside an open menu', () => {
+  localStorage.setItem('deeptutor.composer-tray', 'open')
   const view = render(
     <ComposerTray
       placement="up"
