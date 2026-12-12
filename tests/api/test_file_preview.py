@@ -80,7 +80,7 @@ def test_file_preview_route_normalizer_keeps_auth_dependency(lazy: bool) -> None
     )
 
 
-def test_preview_route_requires_authentication(monkeypatch) -> None:
+def test_preview_route_requires_authentication(monkeypatch, local_workbench_client) -> None:
     from deeptutor.api.main import app
     from deeptutor.api.routers import auth
 
@@ -97,7 +97,8 @@ def test_preview_route_requires_authentication(monkeypatch) -> None:
         for route in routes
     )
     monkeypatch.setattr(auth, "AUTH_ENABLED", True)
-    response = TestClient(app).get(
+    assert TestClient(app).get("/api/file-preview/pdf").status_code == 403
+    response = local_workbench_client.get(
         "/api/file-preview/pdf", params={"source": "/files/outputs/report.docx"}
     )
     assert response.status_code == 401

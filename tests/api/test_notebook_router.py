@@ -5,6 +5,7 @@ import base64
 from hashlib import sha256
 import importlib
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -14,6 +15,7 @@ FastAPI = pytest.importorskip("fastapi").FastAPI
 TestClient = pytest.importorskip("fastapi.testclient").TestClient
 notebook_router = importlib.import_module("deeptutor.api.routers.question_notebook").router
 sessions_router = importlib.import_module("deeptutor.api.routers.sessions").router
+quiz_router = importlib.import_module("deeptutor.api.routers.quiz").router
 
 from deeptutor.services.session.sqlite_store import SQLiteSessionStore
 from deeptutor.services.storage.attachment_store import LocalDiskAttachmentStore
@@ -23,12 +25,14 @@ def _build_app(store: SQLiteSessionStore) -> FastAPI:
     app = FastAPI()
     app.include_router(notebook_router, prefix="/api/question-notebook")
     app.include_router(sessions_router, prefix="/api/sessions")
+    app.include_router(quiz_router, prefix="/api/quiz")
     return app
 
 
 @pytest.fixture
 def store(tmp_path: Path, monkeypatch) -> SQLiteSessionStore:
     instance = SQLiteSessionStore(db_path=tmp_path / "router-test.db")
+    monkeypatch.setattr("deeptutor.api.routers.quiz.get_sqlite_session_store", lambda: instance)
     monkeypatch.setattr(
         "deeptutor.api.routers.question_notebook.get_sqlite_session_store",
         lambda: instance,
@@ -208,6 +212,31 @@ def test_list_entries_includes_all_sessions(store: SQLiteSessionStore) -> None:
     assert {item["question_id"] for item in body["items"]} == {"a1", "b1"}
 
 
+def _submit_answers(client, store, sid, answers, turn="turn_A"):
+    """Issue contracts on the server and submit only the student's answers."""
+    if not asyncio.run(store.get_turn(turn)):
+        asyncio.run(store.begin_turn(sid, turn_id=turn))
+        asyncio.run(store.update_turn_status(turn, "completed"))
+    results = []
+    for item in answers:
+        question = {k: v for k, v in item.items() if k not in {"is_correct", "result", "user_answer"}}
+        contract = asyncio.run(store.register_quiz_question(sid, turn, question))
+        response = client.post(
+            "/api/quiz/submit",
+            json={
+                "session_id": sid,
+                "turn_id": turn,
+                "question_id": item["question_id"],
+                "question_version": contract["question_version"],
+                "attempt_id": uuid4().hex,
+                "answer": item["user_answer"],
+            },
+        )
+        assert response.status_code == 200, response.text
+        results.append(response.json())
+    return results
+
+
 def test_quiz_results_populates_notebook(store: SQLiteSessionStore) -> None:
     session = asyncio.run(store.create_session(title="Quiz Session"))
     sid = session["id"]
@@ -217,11 +246,13 @@ def test_quiz_results_populates_notebook(store: SQLiteSessionStore) -> None:
             f"/api/sessions/{sid}/quiz-results",
             json={"answers": _quiz_answers()},
         )
-        assert resp.status_code == 200
-        body = resp.json()
-        assert body["recorded"] is True
-        assert body["notebook_count"] == 2
-        assert "[Quiz Performance]" in body["content"]
+        # The old endpoint trusted browser-supplied grades. It must never
+        # create a notebook entry or change a server assessment.
+        assert resp.status_code == 409
+        assert client.get("/api/question-notebook/entries").json()["total"] == 0
+        receipts = _submit_answers(client, store, sid, _quiz_answers())
+        assert [r["result"] for r in receipts] == ["incorrect", "correct"]
+        assert all(r["assessment_committed"] for r in receipts)
 
         listing = client.get("/api/question-notebook/entries")
         assert listing.status_code == 200
@@ -234,11 +265,11 @@ def test_quiz_results_upserts_on_retry(store: SQLiteSessionStore) -> None:
     sid = session["id"]
 
     with TestClient(_build_app(store)) as client:
-        client.post(f"/api/sessions/{sid}/quiz-results", json={"answers": _quiz_answers()})
+        _submit_answers(client, store, sid, _quiz_answers())
         updated = _quiz_answers()
         updated[0]["user_answer"] = "B"
         updated[0]["is_correct"] = True
-        client.post(f"/api/sessions/{sid}/quiz-results", json={"answers": updated})
+        _submit_answers(client, store, sid, updated)
 
         listing = client.get("/api/question-notebook/entries").json()
         assert listing["total"] == 2
@@ -389,22 +420,12 @@ def test_quiz_state_isolated_per_turn(store: SQLiteSessionStore) -> None:
 
     with TestClient(_build_app(store)) as client:
         first = _quiz_answers()
-        resp1 = client.post(
-            f"/api/sessions/{sid}/quiz-results",
-            json={"answers": first, "turn_id": "turn_A"},
-        )
-        assert resp1.status_code == 200
-        assert resp1.json()["notebook_count"] == 2
+        _submit_answers(client, store, sid, first, turn="turn_A")
+        assert client.get("/api/question-notebook/entries").json()["total"] == 2
 
         second = _quiz_answers()
-        second[0]["user_answer"] = ""
-        second[0]["is_correct"] = False
-        resp2 = client.post(
-            f"/api/sessions/{sid}/quiz-results",
-            json={"answers": second, "turn_id": "turn_B"},
-        )
-        assert resp2.status_code == 200
-        assert resp2.json()["notebook_count"] == 2
+        second[0]["user_answer"] = "B"
+        _submit_answers(client, store, sid, second, turn="turn_B")
 
         listing = client.get("/api/question-notebook/entries").json()
         assert listing["total"] == 4
@@ -419,13 +440,13 @@ def test_quiz_state_isolated_per_turn(store: SQLiteSessionStore) -> None:
         assert scoped_a.json()["user_answer"] == "A"
         assert scoped_a.json()["turn_id"] == "turn_A"
 
-        # The second turn has no recorded answer for q1.
+        # The second turn has its own, different answer for q1.
         scoped_b = client.get(
             "/api/question-notebook/entries/lookup/by-question",
             params={"session_id": sid, "question_id": "q1", "turn_id": "turn_B"},
         )
         assert scoped_b.status_code == 200
-        assert scoped_b.json()["user_answer"] == ""
+        assert scoped_b.json()["user_answer"] == "B"
         assert scoped_b.json()["turn_id"] == "turn_B"
 
 
@@ -601,29 +622,45 @@ def test_assessment_v2_fields_round_trip_and_filters(store: SQLiteSessionStore) 
         assert after["total"] == 3
 
 
-def test_quiz_results_keep_a_judged_result(store: SQLiteSessionStore) -> None:
+def test_quiz_results_keep_a_judged_result(store: SQLiteSessionStore, monkeypatch) -> None:
+    from deeptutor.api.routers.sessions import QuizResultItem, _format_quiz_results_message
+    from deeptutor.learning.semantic_assessment import Verdict
+
+    async def judge(*args, **kwargs):
+        return {"q2": Verdict(result="partial", confidence=0.9, feedback="One step is missing")}
+
+    monkeypatch.setattr("deeptutor.learning.quiz.judge_answers", judge)
     session = asyncio.run(store.create_session())
     sid = session["id"]
     answers = _quiz_answers()
     answers[0].update(question_type="short_answer", options={}, user_answer="")
-    answers[0]["result"] = "ungraded"
-    answers[1]["result"] = "partial"
-    answers[1]["is_correct"] = False
+    answers[1].update(question_type="short_answer", options={}, correct_answer="4", user_answer="2+")
 
     with TestClient(_build_app(store)) as client:
-        resp = client.post(f"/api/sessions/{sid}/quiz-results", json={"answers": answers})
-        assert resp.status_code == 200
+        receipts = _submit_answers(client, store, sid, answers)
+        assert [r["result"] for r in receipts] == ["ungraded", "partial"]
+        content = _format_quiz_results_message(
+            [
+                QuizResultItem(**{**answer, "result": r["result"], "is_correct": False})
+                for answer, r in zip(answers, receipts, strict=True)
+            ]
+        )
         assert (
             "1. [q1] Q: Capital of France? -> Answered: (blank) (Not graded)"
-            in resp.json()["content"]
+            in content
         )
-        assert "(Partially correct" in resp.json()["content"]
-        # A pending photo answer is neither right nor wrong in the score.
-        assert resp.json()["content"].endswith("Score: 0/1 (0%), 1 not graded")
+        assert "(Partially correct" in content
+        # An ungraded submission remains recoverable through the attempt API,
+        # but cannot count as a graded entry in the notebook or score.
+        assert content.endswith("Score: 0/1 (0%), 1 not graded")
+        pending = client.get(f"/api/quiz/attempts/{sid}/{receipts[0]['attempt_id']}")
+        assert pending.status_code == 200
+        assert pending.json()["state"] == "ungraded"
+        assert pending.json()["assessment_committed"] is False
         items = client.get("/api/question-notebook/entries").json()["items"]
 
     by_id = {item["question_id"]: item for item in items}
-    assert by_id["q1"]["result"] == "ungraded"
+    assert "q1" not in by_id
     assert by_id["q2"]["result"] == "partial"
     # Ungraded is not wrong; partial still counts as needing work.
     assert asyncio.run(store.question_bank_stats())["wrong"] == 1

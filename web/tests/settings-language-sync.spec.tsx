@@ -27,6 +27,7 @@ function Probe() {
       <output data-testid="shell">{language}</output>
       <output data-testid="locale">{i18n.language}</output>
       <output data-testid="select">{value.language}</output>
+      <output data-testid="reply">{value.responseLanguage}</output>
       <output data-testid="dirty">{value.draftState}</output>
     </>
   )
@@ -69,11 +70,14 @@ it.each([false, true])(
       expect(screen.getByTestId('select')).toHaveTextContent('zh')
       expect(screen.getByTestId('shell')).toHaveTextContent('zh')
       expect(screen.getByTestId('locale')).toHaveTextContent('zh')
+      // The effect that captures the provider can run after React has
+      // committed the interface language. Wait for both saved preferences.
+      expect(screen.getByTestId('reply')).toHaveTextContent('fr')
+      expect(settings.responseLanguage).toBe('fr')
+      expect(settings.draftState).toBe('clean')
     })
     expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('zh')
     expect(localStorage.getItem(RESPONSE_LANGUAGE_STORAGE_KEY)).toBe('fr')
-    expect(settings.responseLanguage).toBe('fr')
-    expect(settings.draftState).toBe('clean')
     await act(async () => settings.updateLanguage('en'))
     expect(settings.language).toBe('en')
     expect(settings.responseLanguage).toBe('fr')
