@@ -21,6 +21,7 @@ import {
   ChevronsRight,
   PanelLeftClose,
   Search,
+  Settings,
   SquarePen,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -28,7 +29,10 @@ import { useChatWorkspaces } from "@/hooks/useChatWorkspaces";
 
 import { useSidebarDrawer } from "@/components/layout/AppShell";
 import { useDevice } from "@/hooks/useDevice";
-import type { SessionOrganizationPatch, SessionSummary } from "@/lib/session-api";
+import type {
+  SessionOrganizationPatch,
+  SessionSummary,
+} from "@/lib/session-api";
 import type { MasteryTopicLabel } from "@/lib/learning-api";
 import { isNoteSession } from "@/lib/mastery-session";
 import type { ReadingCollectionLabel } from "@/lib/reading-workspace-api";
@@ -46,26 +50,37 @@ import { RecordHeader, useRecordView } from "@/components/sidebar/RecordList";
 import type { LearningSessions } from "@/components/sidebar/LearningNavigation";
 
 // The fallback history list is needed only by shells without organization.
-const SessionList = dynamic(() => import("@/components/SessionList"), { ssr: false });
+const SessionList = dynamic(() => import("@/components/SessionList"), {
+  ssr: false,
+});
 
 // Loaded on first ⌘K, with the learning and partner indexes it searches.
 const CommandPalette = dynamic(
-  () => import("@/components/sidebar/CommandPalette").then((module) => module.CommandPalette),
+  () =>
+    import("@/components/sidebar/CommandPalette").then(
+      (module) => module.CommandPalette,
+    ),
   { ssr: false },
 );
 
 // Session data arrives after mount; defer its organization UI with it so
 // every workspace route does not download it as part of the initial shell.
-const OrganizedSessionList = dynamic(() => import("@/components/sessions/OrganizedSessionList"), {
-  ssr: false,
-  loading: () => (
-    <div aria-busy="true" className="space-y-1.5 px-2 py-1">
-      {[1, 2, 3].map((i) => (
-        <div key={i} className="h-4 w-3/4 animate-pulse rounded bg-muted/40" />
-      ))}
-    </div>
-  ),
-});
+const OrganizedSessionList = dynamic(
+  () => import("@/components/sessions/OrganizedSessionList"),
+  {
+    ssr: false,
+    loading: () => (
+      <div aria-busy="true" className="space-y-1.5 px-2 py-1">
+        {[1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="h-4 w-3/4 animate-pulse rounded bg-muted/40"
+          />
+        ))}
+      </div>
+    ),
+  },
+);
 
 export interface SidebarShellProps {
   /** Reuse the shell's resizing/collapse behavior with embedded navigation. */
@@ -90,7 +105,10 @@ export interface SidebarShellProps {
   masteryTopics?: MasteryTopicLabel[];
   /** Collection labels for grouping reading conversations under their shelf. */
   readingCollections?: ReadingCollectionLabel[];
-  onOrganizeSession?: (sessionId: string, patch: SessionOrganizationPatch) => void | Promise<void>;
+  onOrganizeSession?: (
+    sessionId: string,
+    patch: SessionOrganizationPatch,
+  ) => void | Promise<void>;
   /**
    * Footer content rendered below the nav. Pass a render function to receive
    * the current ``collapsed`` state so footer items (e.g. Admin / Sign out) can
@@ -135,11 +153,16 @@ export function SidebarShell({
   // already hidden when you don't want it, so it always opens fully expanded
   // regardless of the persisted desktop preference.
   const collapsed = sidebarCollapsed && !isMobile;
-  const resize = useSidebarResize(collapsed || isMobile, initialWidth, widthStorageKey);
+  const resize = useSidebarResize(
+    collapsed || isMobile,
+    initialWidth,
+    widthStorageKey,
+  );
 
   // The account links live in the workspace menu, which always shows them in
   // full, open sidebar or rail.
-  const renderedFooter = typeof footerSlot === "function" ? footerSlot(false) : footerSlot;
+  const renderedFooter =
+    typeof footerSlot === "function" ? footerSlot(false) : footerSlot;
   // Conversations read like the learning and partner records: by day, in
   // the order the learner picked, searchable in place.
   const chatView = useRecordView("deeptutor.navigation.chats.sort");
@@ -154,7 +177,8 @@ export function SidebarShell({
     // Always reset to a fresh session (mirrors the old "New Chat" affordance);
     // let modifier-clicks fall through to default Link behavior so middle-click
     // open-in-new-tab still works.
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button === 1) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button === 1)
+      return;
     event.preventDefault();
     startNewChat();
   };
@@ -304,7 +328,8 @@ export function SidebarShell({
   if (collapsed) {
     return (
       <aside
-        className={`${bodySlot ? "" : "dt-product-sidebar"} dt-rail relative flex h-dvh w-[60px] shrink-0 flex-col items-center bg-[var(--secondary)] py-3 transition-all duration-200`}
+        aria-label={t("navigation.categories")}
+        className={`${bodySlot ? "" : "dt-product-sidebar"} dt-rail relative flex h-dvh w-[60px] shrink-0 flex-col items-center bg-[var(--secondary)] py-3 transition-[width] duration-200`}
       >
         {/* The open sidebar's header, stood on end: the workspace (with its
             menu of settings and account), the way back out, then search. */}
@@ -324,7 +349,11 @@ export function SidebarShell({
             />
           </Link>
         ) : (
-          <WorkspaceMenu compact accountSlot={renderedFooter} onNavigate={() => drawer?.close()} />
+          <WorkspaceMenu
+            compact
+            accountSlot={renderedFooter}
+            onNavigate={() => drawer?.close()}
+          />
         )}
         <Tooltip label={t("Expand sidebar")} side="right">
           <button
@@ -338,7 +367,11 @@ export function SidebarShell({
         </Tooltip>
         <div aria-hidden className="dt-rail-divider" />
         {!bodySlot && (
-          <Tooltip label={t("navigation.search")} side="right" shortcut={SHORTCUTS.search}>
+          <Tooltip
+            label={t("navigation.search")}
+            side="right"
+            shortcut={SHORTCUTS.search}
+          >
             <button
               type="button"
               className="dt-nav-icon"
@@ -351,16 +384,28 @@ export function SidebarShell({
           </Tooltip>
         )}
 
-        {homeSlot ? homeSlot(true) : <CategoryTabs nav={categoryNav} collapsed />}
+        {homeSlot ? (
+          homeSlot(true)
+        ) : (
+          <CategoryTabs nav={categoryNav} collapsed />
+        )}
         <div className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain">
-          {bodySlot ? bodySlot(true) : <CategoryBody nav={categoryNav} collapsed sessions={null} />}
+          {bodySlot ? (
+            bodySlot(true)
+          ) : (
+            <CategoryBody nav={categoryNav} collapsed sessions={null} />
+          )}
         </div>
 
         {footerOverride ? (
           footerOverride(true)
         ) : (
           <div className="dt-rail-foot">
-            <Tooltip label={t("navigation.newChat")} side="right" shortcut={SHORTCUTS.newChat}>
+            <Tooltip
+              label={t("navigation.newChat")}
+              side="right"
+              shortcut={SHORTCUTS.newChat}
+            >
               <Link
                 prefetch={false}
                 href="/chat"
@@ -369,6 +414,17 @@ export function SidebarShell({
                 className="dt-nav-icon"
               >
                 <SquarePen size={17} strokeWidth={1.6} />
+              </Link>
+            </Tooltip>
+            <Tooltip label={t("Settings")} side="right">
+              <Link
+                prefetch={false}
+                href="/settings"
+                onClick={() => drawer?.close()}
+                aria-label={t("Settings")}
+                className="dt-nav-icon"
+              >
+                <Settings size={17} strokeWidth={1.6} />
               </Link>
             </Tooltip>
           </div>
@@ -381,12 +437,17 @@ export function SidebarShell({
   /* ---- Expanded state ---- */
   return (
     <aside
+      aria-label={t("navigation.categories")}
       style={{ "--sidebar-width": `${resize.width}px` } as CSSProperties}
       className={`${bodySlot ? "" : "dt-product-sidebar"} relative flex h-dvh w-[var(--sidebar-width)] max-w-[45vw] shrink-0 flex-col bg-[var(--secondary)] max-md:w-[220px] max-md:max-w-[85vw]`}
     >
       {bodySlot ? (
         <div className="flex h-[52px] shrink-0 items-center justify-between px-4">
-          <Link href={brandHref} prefetch={false} className="group flex items-center gap-1.5">
+          <Link
+            href={brandHref}
+            prefetch={false}
+            className="group flex items-center gap-1.5"
+          >
             <Image
               src="/brand/color-logo.png"
               alt={t("DeepTutor")}
@@ -400,6 +461,7 @@ export function SidebarShell({
               width={1200}
               height={310}
               priority
+              sizes="120px"
               className="h-[22px] w-auto transition-transform duration-200 group-hover:scale-105"
             />
           </Link>
@@ -415,8 +477,15 @@ export function SidebarShell({
         </div>
       ) : (
         <div className="dt-sidebar-header">
-          <WorkspaceMenu accountSlot={renderedFooter} onNavigate={() => drawer?.close()} />
-          <Tooltip label={t("navigation.search")} side="bottom" shortcut={SHORTCUTS.search}>
+          <WorkspaceMenu
+            accountSlot={renderedFooter}
+            onNavigate={() => drawer?.close()}
+          />
+          <Tooltip
+            label={t("navigation.search")}
+            side="bottom"
+            shortcut={SHORTCUTS.search}
+          >
             <button
               type="button"
               className="dt-nav-icon dt-sidebar-search"
@@ -442,7 +511,11 @@ export function SidebarShell({
         </div>
       )}
 
-      {homeSlot ? homeSlot(false) : <CategoryTabs nav={categoryNav} collapsed={false} />}
+      {homeSlot ? (
+        homeSlot(false)
+      ) : (
+        <CategoryTabs nav={categoryNav} collapsed={false} />
+      )}
 
       {/* Partner previews stay visible while their conversation list scrolls. */}
       <div
@@ -450,7 +523,12 @@ export function SidebarShell({
         className={`min-h-0 flex-1 ${!bodySlot && ["partners", "learning"].includes(categoryNav.category) ? "overflow-hidden" : "overflow-y-auto overscroll-contain pb-2"}`}
       >
         <Suspense
-          fallback={<div aria-busy="true" className="mx-4 mt-5 h-3 w-28 rounded bg-muted" />}
+          fallback={
+            <div
+              aria-busy="true"
+              className="mx-4 mt-5 h-3 w-28 rounded bg-muted"
+            />
+          }
         >
           {bodySlot ? (
             bodySlot(false)
@@ -475,7 +553,7 @@ export function SidebarShell({
             side="top"
             shortcut={SHORTCUTS.newChat}
             as="div"
-            className="block w-full"
+            className="min-w-0 flex-1"
           >
             <Link
               prefetch={false}
@@ -484,7 +562,18 @@ export function SidebarShell({
               className="dt-new-conversation"
             >
               <SquarePen size={16} strokeWidth={1.7} />
-              <span>{t("navigation.newChat")}</span>
+              <span className="truncate">{t("navigation.newChat")}</span>
+            </Link>
+          </Tooltip>
+          <Tooltip label={t("Settings")} side="top">
+            <Link
+              prefetch={false}
+              href="/settings"
+              onClick={() => drawer?.close()}
+              aria-label={t("Settings")}
+              className="dt-sidebar-settings"
+            >
+              <Settings size={17} strokeWidth={1.65} />
             </Link>
           </Tooltip>
         </div>

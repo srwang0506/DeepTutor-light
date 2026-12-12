@@ -3,6 +3,7 @@ import { useLayoutEffect } from "react";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { effectiveResponseLanguage } from "@/context/app-shell-storage";
 import { fetchAuthStatus } from "@/lib/auth";
 import { getOwnLearnerProfile } from "@/lib/profile-api";
 import {
@@ -78,7 +79,8 @@ export function ReadingActionsProvider({
   useEffect(() => {
     let active = true;
     void fetchAuthStatus().then(async (status) => {
-      const learnerMode = status?.preset === "learner" || Boolean(status?.learning_policy);
+      const learnerMode =
+        status?.preset === "learner" || Boolean(status?.learning_policy);
       if (!learnerMode) return;
       const profile = await getOwnLearnerProfile().catch(() => null);
       if (active) {
@@ -99,7 +101,10 @@ export function ReadingActionsProvider({
   // A card answers a question about one document; switching documents leaves
   // it describing a page that is no longer on screen.
   const [derivedInputs0, setDerivedInputs0] = useState<readonly unknown[]>([]);
-  if (derivedInputs0.length !== 1 || !Object.is(derivedInputs0[0], materialId)) {
+  if (
+    derivedInputs0.length !== 1 ||
+    !Object.is(derivedInputs0[0], materialId)
+  ) {
     setDerivedInputs0([materialId]);
     (() => {
       setCards([]);
@@ -110,30 +115,47 @@ export function ReadingActionsProvider({
   // same promise the standalone toolbar makes.
   useEffect(() => stopSpeaking, [locator, materialId, stopSpeaking]);
 
-  const actions = useMemo<ReadingActionEntry[]>(
+  const catalogActions = useMemo<ReadingActionEntry[]>(
     () =>
       extensions
         .flatMap((extension) =>
-          extension.actions
-            .filter((action) => !CHAT_ROUTED_READING_ACTIONS.has(`${extension.id}:${action.id}`))
-            .map((action) => {
-              const key = `${extension.id}:${action.id}`;
-              const builtIn = builtInActionLabel(extension.id, action.id);
-              return {
-                key,
-                extension,
-                action,
-                label: builtIn ? t(builtIn) : action.label,
-                needsSelection: action.requires.includes("selection"),
-              };
-            }),
+          extension.actions.map((action) => {
+            const key = `${extension.id}:${action.id}`;
+            const builtIn = builtInActionLabel(extension.id, action.id);
+            return {
+              key,
+              extension,
+              action,
+              label: builtIn ? t(builtIn) : action.label,
+              needsSelection: action.requires.includes("selection"),
+            };
+          }),
         )
         .sort((left, right) => {
           const leftRank = primaryReadingActionRank(left.key);
           const rightRank = primaryReadingActionRank(right.key);
-          return (leftRank < 0 ? 3 : leftRank) - (rightRank < 0 ? 3 : rightRank);
+          return (
+            (leftRank < 0 ? 3 : leftRank) - (rightRank < 0 ? 3 : rightRank)
+          );
         }),
     [extensions, t],
+  );
+
+  const actions = useMemo(
+    () =>
+      catalogActions.filter(
+        (entry) => !CHAT_ROUTED_READING_ACTIONS.has(entry.key),
+      ),
+    [catalogActions],
+  );
+  const helpActions = useMemo(
+    () =>
+      catalogActions.filter(
+        (entry) =>
+          entry.key === "guided_learning:guide" ||
+          entry.key === "vocabulary:explain",
+      ),
+    [catalogActions],
   );
 
   const run = useCallback<ReadingActionsValue["run"]>(
@@ -166,21 +188,29 @@ export function ReadingActionsProvider({
           return;
         }
         setCards((current) =>
-          current.map((row) => (row.id === cardId ? { ...row, ...patch } : row)),
+          current.map((row) =>
+            row.id === cardId ? { ...row, ...patch } : row,
+          ),
         );
       };
       try {
-        const next = await runReadingExtension(materialId, entry.extension.id, entry.action.id, {
-          locator: requestedLocator,
-          selection,
-          locale: i18n.language,
-        });
+        const responseLocale = effectiveResponseLanguage(i18n.language);
+        const next = await runReadingExtension(
+          materialId,
+          entry.extension.id,
+          entry.action.id,
+          {
+            locator: requestedLocator,
+            selection,
+            locale: responseLocale,
+          },
+        );
         if (next.type === "browser_speech") {
           const text = String(next.payload.text || "");
           const played = await speak({
             materialId,
             locator: requestedLocator,
-            locale: String(next.payload.locale || i18n.language),
+            locale: String(next.payload.locale || responseLocale),
             fallbackText: text,
           });
           if (!played) {
@@ -212,6 +242,7 @@ export function ReadingActionsProvider({
     () => ({
       ageMode,
       actions,
+      helpActions,
       cards,
       speaking,
       busyKey,
@@ -219,8 +250,22 @@ export function ReadingActionsProvider({
       stopSpeaking,
       dismiss,
     }),
-    [actions, ageMode, busyKey, cards, dismiss, run, speaking, stopSpeaking],
+    [
+      actions,
+      helpActions,
+      ageMode,
+      busyKey,
+      cards,
+      dismiss,
+      run,
+      speaking,
+      stopSpeaking,
+    ],
   );
 
-  return <ReadingActionsContext.Provider value={value}>{children}</ReadingActionsContext.Provider>;
+  return (
+    <ReadingActionsContext.Provider value={value}>
+      {children}
+    </ReadingActionsContext.Provider>
+  );
 }

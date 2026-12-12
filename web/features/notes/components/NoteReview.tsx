@@ -176,35 +176,35 @@ function ScopedNoteReview() {
                   <strong>
                     {zh
                       ? '内容已更新 · 复习进度由你决定'
-                      : 'Content changed · choose your schedule'}
+                      : t('Content changed · choose your schedule')}
                   </strong>
                   {card.previous_content && (
                     <div>
-                      <small>{zh ? '修改前' : 'Previous'}</small>
+                      <small>{zh ? '修改前' : t('Previous')}</small>
                       <p>{card.previous_content.front}</p>
                       <p>{card.previous_content.back}</p>
                     </div>
                   )}
                   <div>
-                    <small>{zh ? '修改后' : 'Current'}</small>
+                    <small>{zh ? '修改后' : t('Current')}</small>
                     <p>{card.front}</p>
                     <p>{card.back}</p>
                   </div>
                   <p>
                     {zh
                       ? '保留排期会沿用当前复习间隔；重新学习会让卡片立即进入复习。'
-                      : 'Keep the current interval, or reset it to review the updated card now.'}
+                      : t('Keep the current interval, or reset it to review the updated card now.')}
                   </p>
                   <div className="dt-notes-review-actions">
                     <button disabled={busy} onClick={() => void decide('keep')}>
-                      {zh ? '保留排期' : 'Keep schedule'}
+                      {zh ? '保留排期' : t('Keep schedule')}
                     </button>
                     <button
                       disabled={busy}
                       className="is-primary"
                       onClick={() => void decide('reset')}
                     >
-                      {zh ? '重新学习' : 'Learn again'}
+                      {zh ? '重新学习' : t('Learn again')}
                     </button>
                   </div>
                 </div>

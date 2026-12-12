@@ -19,7 +19,7 @@
 
 import { ResourceReuseContext, useResourceReusePolicy } from "./ResourceReuse";
 import { retainedKnowledgeBases } from "@/lib/resource-reuse";
-import { knowledgeBaseRef } from "@/lib/knowledge-helpers";
+import { connectedAgents, knowledgeBaseRef } from "@/lib/knowledge-helpers";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { MessageSquare } from "lucide-react";
@@ -39,7 +39,10 @@ import {
   type BookReferencePayload,
   type SelectedBookReference,
 } from "@/lib/book-references";
-import { extractBase64FromDataUrl, readFileAsDataUrl } from "@/lib/file-attachments";
+import {
+  extractBase64FromDataUrl,
+  readFileAsDataUrl,
+} from "@/lib/file-attachments";
 import {
   fileToPendingAttachment,
   selectAttachmentFiles,
@@ -47,7 +50,10 @@ import {
   type PendingAttachment,
 } from "@/features/chat/controllers/pending-attachments";
 import { isQuoteAttachment } from "@/lib/quote-attachments";
-import { listKnowledgeBases, type KnowledgeBaseSummary } from "@/features/knowledge/api/catalog";
+import {
+  listKnowledgeBases,
+  type KnowledgeBaseSummary,
+} from "@/features/knowledge/api/catalog";
 import { listLLMOptions, type LLMOption } from "@/lib/llm-options";
 import type { SelectedRecord } from "@/lib/notebook-selection-types";
 import type { SpaceMemoryFile } from "@/lib/space-items";
@@ -71,34 +77,58 @@ import {
 } from "@/lib/research-types";
 import { workspaceActionNeedsConfiguration } from "@/lib/workspace-mode";
 
-const NotebookRecordPicker = dynamic(() => import("@/components/notebook/NotebookRecordPicker"), {
-  ssr: false,
-});
-const HistorySessionPicker = dynamic(() => import("@/components/chat/HistorySessionPicker"), {
-  ssr: false,
-});
-const QuestionBankPicker = dynamic(() => import("@/components/chat/QuestionBankPicker"), {
-  ssr: false,
-});
+const NotebookRecordPicker = dynamic(
+  () => import("@/components/notebook/NotebookRecordPicker"),
+  {
+    ssr: false,
+  },
+);
+const HistorySessionPicker = dynamic(
+  () => import("@/components/chat/HistorySessionPicker"),
+  {
+    ssr: false,
+  },
+);
+const QuestionBankPicker = dynamic(
+  () => import("@/components/chat/QuestionBankPicker"),
+  {
+    ssr: false,
+  },
+);
 const PersonaPicker = dynamic(() => import("@/components/chat/PersonaPicker"), {
   ssr: false,
 });
 const MemoryPicker = dynamic(() => import("@/components/chat/MemoryPicker"), {
   ssr: false,
 });
-const BookReferencePicker = dynamic(() => import("@/components/chat/BookReferencePicker"), {
-  ssr: false,
-});
-const CapabilityConfigCard = dynamic(() => import("@/components/chat/home/CapabilityConfigCard"), {
-  ssr: false,
-});
-const QuizConfigPanel = dynamic(() => import("@/components/quiz/QuizConfigPanel"), { ssr: false });
-const VisualizeConfigPanel = dynamic(() => import("@/components/visualize/VisualizeConfigPanel"), {
-  ssr: false,
-});
-const ResearchConfigPanel = dynamic(() => import("@/components/research/ResearchConfigPanel"), {
-  ssr: false,
-});
+const BookReferencePicker = dynamic(
+  () => import("@/components/chat/BookReferencePicker"),
+  {
+    ssr: false,
+  },
+);
+const CapabilityConfigCard = dynamic(
+  () => import("@/components/chat/home/CapabilityConfigCard"),
+  {
+    ssr: false,
+  },
+);
+const QuizConfigPanel = dynamic(
+  () => import("@/components/quiz/QuizConfigPanel"),
+  { ssr: false },
+);
+const VisualizeConfigPanel = dynamic(
+  () => import("@/components/visualize/VisualizeConfigPanel"),
+  {
+    ssr: false,
+  },
+);
+const ResearchConfigPanel = dynamic(
+  () => import("@/components/research/ResearchConfigPanel"),
+  {
+    ssr: false,
+  },
+);
 
 /** Everything the user attached to this send, already in wire shape. */
 export interface StandaloneComposerSubmission {
@@ -267,7 +297,9 @@ function StandaloneComposerImpl({
   }, [seededId]);
   const attachmentLimits = useAttachmentLimits();
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
-  const attachmentErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attachmentErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const [dragging, setDragging] = useState(false);
   const [capMenuOpen, setCapMenuOpen] = useState(false);
   const resourceReuse = useResourceReusePolicy("standalone");
@@ -282,20 +314,27 @@ function StandaloneComposerImpl({
   const [researchConfig, setResearchConfig] = useState<DeepResearchFormConfig>(
     createEmptyResearchConfig(),
   );
-  const [capabilityConfigConfirmed, setCapabilityConfigConfirmed] = useState(false);
+  const [capabilityConfigConfirmed, setCapabilityConfigConfirmed] =
+    useState(false);
 
   const [ownKnowledgeBases, setOwnKnowledgeBases] = useState<string[]>([]);
   const selectedKnowledgeBases = controlledKnowledgeBases ?? ownKnowledgeBases;
-  const [selectedBookReferences, setSelectedBookReferences] = useState<SelectedBookReference[]>([]);
-  const [selectedNotebookRecords, setSelectedNotebookRecords] = useState<SelectedRecord[]>([]);
-  const [selectedHistorySessions, setSelectedHistorySessions] = useState<SelectedHistorySession[]>(
-    [],
-  );
-  const [selectedQuestionEntries, setSelectedQuestionEntries] = useState<SelectedQuestionEntry[]>(
-    [],
-  );
+  const [selectedBookReferences, setSelectedBookReferences] = useState<
+    SelectedBookReference[]
+  >([]);
+  const [selectedNotebookRecords, setSelectedNotebookRecords] = useState<
+    SelectedRecord[]
+  >([]);
+  const [selectedHistorySessions, setSelectedHistorySessions] = useState<
+    SelectedHistorySession[]
+  >([]);
+  const [selectedQuestionEntries, setSelectedQuestionEntries] = useState<
+    SelectedQuestionEntry[]
+  >([]);
   const [selectedPersona, setSelectedPersona] = useState<string | null>(null);
-  const [selectedMemoryFiles, setSelectedMemoryFiles] = useState<SpaceMemoryFile[]>([]);
+  const [selectedMemoryFiles, setSelectedMemoryFiles] = useState<
+    SpaceMemoryFile[]
+  >([]);
 
   // ── Picker dialog visibility ──────────────────────────────────
   const [showNotebookPicker, setShowNotebookPicker] = useState(false);
@@ -309,10 +348,16 @@ function StandaloneComposerImpl({
   const [personaSelectorOpen, setPersonaSelectorOpen] = useState(false);
 
   // ── Shared data (KBs + LLMs) ──────────────────────────────────
-  const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBaseSummary[]>([]);
+  const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBaseSummary[]>(
+    [],
+  );
   const [llmOptions, setLLMOptions] = useState<LLMOption[]>([]);
-  const [activeLLMDefault, setActiveLLMDefault] = useState<LLMSelection | null>(null);
-  const [ownLLMSelection, setOwnLLMSelection] = useState<LLMSelection | null>(null);
+  const [activeLLMDefault, setActiveLLMDefault] = useState<LLMSelection | null>(
+    null,
+  );
+  const [ownLLMSelection, setOwnLLMSelection] = useState<LLMSelection | null>(
+    null,
+  );
   const llmSelection = controlledLLMSelection ?? ownLLMSelection;
   const [llmOptionsLoading, setLLMOptionsLoading] = useState(true);
   const [llmOptionsError, setLLMOptionsError] = useState(false);
@@ -336,29 +381,24 @@ function StandaloneComposerImpl({
   // Connected subagents arrive as `type: subagent` knowledge bases and travel
   // the same request path, but they are a different question — "who else
   // should DeepTutor ask" rather than "what should it read" — so they get
-  // their own chip and never appear in the knowledge picker.
-  const agentNameSet = useMemo(
-    () =>
-      new Set(
-        knowledgeBases
-          .filter((kb) => kb.metadata?.type === "subagent" && kb.metadata?.agent_kind !== "partner")
-          .map((kb) => kb.name),
-      ),
+  // their own chip and never appear in the knowledge picker. The selection
+  // holds each agent's KB ref (``account:kb:<name>`` inside a workspace); the
+  // chip shows its name.
+  const agents = useMemo(
+    () => connectedAgents(knowledgeBases),
     [knowledgeBases],
+  );
+  const agentRefSet = useMemo(
+    () => new Set(agents.map((agent) => agent.ref)),
+    [agents],
   );
   const kbOptions = useMemo(
     () => knowledgeBases.filter((kb) => kb.metadata?.type !== "subagent"),
     [knowledgeBases],
   );
   const agentOptions = useMemo(
-    () =>
-      knowledgeBases
-        .filter((kb) => kb.metadata?.type === "subagent" && kb.metadata?.agent_kind !== "partner")
-        .map((kb) => ({
-          name: kb.name,
-          kind: kb.metadata?.agent_kind as string | undefined,
-        })),
-    [knowledgeBases],
+    () => agents.map(({ name, kind }) => ({ name, kind })),
+    [agents],
   );
 
   useEffect(() => {
@@ -388,7 +428,11 @@ function StandaloneComposerImpl({
 
   // Default to the server-side active LLM until the user picks one. A
   // controlled surface owns that decision itself.
-  if (controlledLLMSelection === undefined && !ownLLMSelection && activeLLMDefault) {
+  if (
+    controlledLLMSelection === undefined &&
+    !ownLLMSelection &&
+    activeLLMDefault
+  ) {
     setOwnLLMSelection(activeLLMDefault);
   }
 
@@ -542,7 +586,9 @@ function StandaloneComposerImpl({
   const handleToggleKB = useCallback(
     (name: string) => {
       const providerOf = (kbName: string) => {
-        const kb = knowledgeBases.find((item) => knowledgeBaseRef(item) === kbName);
+        const kb = knowledgeBases.find(
+          (item) => knowledgeBaseRef(item) === kbName,
+        );
         return (
           (kb?.metadata?.rag_provider as string | undefined) ||
           (kb?.statistics?.rag_provider as string | undefined) ||
@@ -555,7 +601,9 @@ function StandaloneComposerImpl({
       }
       const kept =
         providerOf(name) === "pageindex-oss"
-          ? selectedKnowledgeBases.filter((kb) => providerOf(kb) !== "pageindex-oss")
+          ? selectedKnowledgeBases.filter(
+              (kb) => providerOf(kb) !== "pageindex-oss",
+            )
           : selectedKnowledgeBases;
       applyKnowledgeBases([...kept, name]);
     },
@@ -566,23 +614,30 @@ function StandaloneComposerImpl({
   // the backend, and an agent is a member of it — so there is no second piece
   // of state to keep in step. What the pickers see is the split view of it.
   const selectedAgent = useMemo(
-    () => selectedKnowledgeBases.find((name) => agentNameSet.has(name)) ?? null,
-    [agentNameSet, selectedKnowledgeBases],
+    () =>
+      agents.find((agent) => selectedKnowledgeBases.includes(agent.ref))
+        ?.name ?? null,
+    [agents, selectedKnowledgeBases],
   );
   const selectedKbOnly = useMemo(
-    () => selectedKnowledgeBases.filter((name) => !agentNameSet.has(name)),
-    [agentNameSet, selectedKnowledgeBases],
+    () => selectedKnowledgeBases.filter((name) => !agentRefSet.has(name)),
+    [agentRefSet, selectedKnowledgeBases],
   );
   const handleSelectAgent = useCallback(
     (name: string | null) => {
       // Single-select: drop whichever agent was there, then add the new one.
-      const withoutAgents = selectedKnowledgeBases.filter((item) => !agentNameSet.has(item));
-      applyKnowledgeBases(name ? [...withoutAgents, name] : withoutAgents);
+      const withoutAgents = selectedKnowledgeBases.filter(
+        (item) => !agentRefSet.has(item),
+      );
+      const ref = agents.find((agent) => agent.name === name)?.ref ?? name;
+      applyKnowledgeBases(ref ? [...withoutAgents, ref] : withoutAgents);
     },
-    [agentNameSet, applyKnowledgeBases, selectedKnowledgeBases],
+    [agentRefSet, agents, applyKnowledgeBases, selectedKnowledgeBases],
   );
   const [selectedPartner, setSelectedPartner] = useState<string | null>(null);
-  const [selectedPartnerGroup, setSelectedPartnerGroup] = useState<string | null>(null);
+  const [selectedPartnerGroup, setSelectedPartnerGroup] = useState<
+    string | null
+  >(null);
   const handleSelectPartnerGroup = useCallback(
     (id: string | null) => {
       setSelectedPartnerGroup(id);
@@ -628,13 +683,19 @@ function StandaloneComposerImpl({
     );
   }, []);
   const handleRemoveHistory = useCallback((sessionId: string) => {
-    setSelectedHistorySessions((prev) => prev.filter((s) => s.sessionId !== sessionId));
+    setSelectedHistorySessions((prev) =>
+      prev.filter((s) => s.sessionId !== sessionId),
+    );
   }, []);
   const handleRemoveBookReference = useCallback((bookId: string) => {
-    setSelectedBookReferences((prev) => prev.filter((b) => b.bookId !== bookId));
+    setSelectedBookReferences((prev) =>
+      prev.filter((b) => b.bookId !== bookId),
+    );
   }, []);
   const handleRemoveNotebook = useCallback((notebookId: string) => {
-    setSelectedNotebookRecords((prev) => prev.filter((r) => r.notebookId !== notebookId));
+    setSelectedNotebookRecords((prev) =>
+      prev.filter((r) => r.notebookId !== notebookId),
+    );
   }, []);
   const handleRemoveQuestion = useCallback((entryId: number) => {
     setSelectedQuestionEntries((prev) => prev.filter((e) => e.id !== entryId));
@@ -657,7 +718,9 @@ function StandaloneComposerImpl({
   const notebookReferenceGroups = useMemo(
     () =>
       notebookReferencesPayload.map((ref) => {
-        const sample = selectedNotebookRecords.find((r) => r.notebookId === ref.notebook_id);
+        const sample = selectedNotebookRecords.find(
+          (r) => r.notebookId === ref.notebook_id,
+        );
         return {
           notebookId: ref.notebook_id,
           notebookName: sample?.notebookName ?? ref.notebook_id,
@@ -677,18 +740,23 @@ function StandaloneComposerImpl({
     }));
   }, [capabilities, capabilityLabel, t]);
   const activeCap =
-    resolvedCapabilities.find((capability) => capability.value === activeCapValue) ??
-    resolvedCapabilities[0];
+    resolvedCapabilities.find(
+      (capability) => capability.value === activeCapValue,
+    ) ?? resolvedCapabilities[0];
   const isQuizMode = activeCap.value === "deep_question";
   const isVisualizeMode = activeCap.value === "visualize";
   const isResearchMode = activeCap.value === "deep_research";
-  const capabilityNeedsConfig = workspaceActionNeedsConfiguration(activeCap.value);
+  const capabilityNeedsConfig = workspaceActionNeedsConfiguration(
+    activeCap.value,
+  );
   const researchValidation = useMemo(
     () => validateResearchConfig(researchConfig),
     [researchConfig],
   );
   const quizValidationErrors =
-    quizConfig.mode === "mimic" && !quizPdf ? [t("Upload a PDF to mimic its question style.")] : [];
+    quizConfig.mode === "mimic" && !quizPdf
+      ? [t("Upload a PDF to mimic its question style.")]
+      : [];
 
   const selectCapability = useCallback(
     (value: string) => {
@@ -735,15 +803,19 @@ function StandaloneComposerImpl({
         config = buildResearchWSConfig(researchConfig);
       }
 
-      if (selectedPartner) config = { ...(config ?? {}), consult_partner_id: selectedPartner };
+      if (selectedPartner)
+        config = { ...(config ?? {}), consult_partner_id: selectedPartner };
       if (selectedPartnerGroup)
-        config = { ...(config ?? {}), partner_discussion_group_id: selectedPartnerGroup };
+        config = {
+          ...(config ?? {}),
+          partner_discussion_group_id: selectedPartnerGroup,
+        };
       config = {
         ...(config ?? {}),
         _resource_reuse: resourceReuse.policy,
         _persistent_knowledge_bases: retainedKnowledgeBases(
           selectedKnowledgeBases,
-          agentNameSet,
+          agentRefSet,
           resourceReuse.policy,
         ),
       };
@@ -768,7 +840,9 @@ function StandaloneComposerImpl({
       if (!resourceReuse.policy.partner_group) setSelectedPartnerGroup(null);
       // A quote belongs to the message it was sent with, whatever the policy.
       setAttachments((prev) =>
-        resourceReuse.policy.attachments ? prev.filter((a) => !isQuoteAttachment(a)) : [],
+        resourceReuse.policy.attachments
+          ? prev.filter((a) => !isQuoteAttachment(a))
+          : [],
       );
       if (!resourceReuse.policy.books) setSelectedBookReferences([]);
       if (!resourceReuse.policy.notebooks) setSelectedNotebookRecords([]);
@@ -776,7 +850,11 @@ function StandaloneComposerImpl({
       if (!resourceReuse.policy.question_bank) setSelectedQuestionEntries([]);
       if (!resourceReuse.policy.persona) setSelectedPersona(null);
       applyKnowledgeBases(
-        retainedKnowledgeBases(selectedKnowledgeBases, agentNameSet, resourceReuse.policy),
+        retainedKnowledgeBases(
+          selectedKnowledgeBases,
+          agentRefSet,
+          resourceReuse.policy,
+        ),
       );
       if (!resourceReuse.policy.memory) setSelectedMemoryFiles([]);
       if (onResourceSelectionChange) {
@@ -790,7 +868,7 @@ function StandaloneComposerImpl({
     [
       resourceReuse,
       applyKnowledgeBases,
-      agentNameSet,
+      agentRefSet,
       onResourceSelectionChange,
       resourceSelection,
       attachments,
@@ -900,7 +978,9 @@ function StandaloneComposerImpl({
         activeCap={activeCap}
         knowledgeBases={kbOptions}
         connectedAgents={agentOptions}
-        selectedAgent={selectedPartnerGroup || selectedPartner ? null : selectedAgent}
+        selectedAgent={
+          selectedPartnerGroup || selectedPartner ? null : selectedAgent
+        }
         onSelectAgent={
           partnerControls
             ? (name) => {
@@ -913,7 +993,9 @@ function StandaloneComposerImpl({
             : undefined
         }
         selectedPartnerGroup={selectedPartnerGroup}
-        onSelectPartnerGroup={partnerControls ? handleSelectPartnerGroup : undefined}
+        onSelectPartnerGroup={
+          partnerControls ? handleSelectPartnerGroup : undefined
+        }
         selectedPartner={selectedPartner}
         onSelectPartner={partnerControls ? handleSelectPartner : undefined}
         subagentBudget={subagentBudget}

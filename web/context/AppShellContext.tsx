@@ -176,6 +176,14 @@ export function AppShellProvider({ children }: { children: React.ReactNode }) {
   }, [learningDisplay]);
 
   useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.codeBlockTheme = codeBlockTheme;
+    return () => {
+      delete root.dataset.codeBlockTheme;
+    };
+  }, [codeBlockTheme]);
+
+  useEffect(() => {
     // The saved languages live in the backend's ui settings, but only the
     // settings route ever read them, so every other page started in English
     // until the user changed it again in this browser. Adopt them once, and

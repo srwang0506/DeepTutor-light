@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, Suspense } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  Suspense,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -45,7 +52,12 @@ interface AppShellProps {
  * the very first server-rendered paint is already correct on a phone. JS only
  * owns the part that is stateful anyway: whether the drawer is open.
  */
-export default function AppShell({ sidebar, pageBar, children, homeHref = "/" }: AppShellProps) {
+export default function AppShell({
+  sidebar,
+  pageBar,
+  children,
+  homeHref = "/",
+}: AppShellProps) {
   const { t } = useTranslation();
   const pathname = usePathname();
   const { isMobile } = useDevice();
@@ -75,9 +87,13 @@ export default function AppShell({ sidebar, pageBar, children, homeHref = "/" }:
     <SidebarDrawerContext.Provider value={{ close }}>
       {/* dvh, not vh: iOS Safari's 100vh includes the retracted address bar, so
           a vh-sized shell pushes the composer under it. */}
-      <div className="flex h-dvh overflow-hidden">
+      <div data-desktop-shell className="flex h-dvh overflow-hidden">
         {drawerOpen ? (
-          <div onClick={close} aria-hidden className="fixed inset-0 z-40 bg-black/40 md:hidden" />
+          <div
+            onClick={close}
+            aria-hidden
+            className="fixed inset-0 z-40 bg-black/40 md:hidden"
+          />
         ) : null}
 
         {/* `inert` (not just translate-x) while closed: a drawer parked
@@ -85,6 +101,7 @@ export default function AppShell({ sidebar, pageBar, children, homeHref = "/" }:
             Tab walks the user into a sidebar they cannot see. This is the
             half `max-md:` cannot express, hence useDevice(). */}
         <div
+          data-desktop-sidebar
           inert={isMobile && !drawerOpen ? true : undefined}
           className={`max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:shadow-xl max-md:transition-transform max-md:duration-200 max-md:ease-out ${
             drawerOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full"
@@ -93,7 +110,10 @@ export default function AppShell({ sidebar, pageBar, children, homeHref = "/" }:
           {sidebar}
         </div>
 
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--background)]">
+        <main
+          data-desktop-main
+          className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--background)]"
+        >
           <div className="flex h-11 shrink-0 items-center gap-1 border-b border-[var(--border)] px-2 md:hidden">
             <button
               type="button"
@@ -117,6 +137,7 @@ export default function AppShell({ sidebar, pageBar, children, homeHref = "/" }:
                 alt={t("DeepTutor")}
                 width={1200}
                 height={310}
+                sizes="120px"
                 className="h-[18px] w-auto"
               />
             </Link>
@@ -128,7 +149,12 @@ export default function AppShell({ sidebar, pageBar, children, homeHref = "/" }:
             {pageBar}
             <div className="min-h-0 flex-1 overflow-hidden">
               <Suspense
-                fallback={<div aria-busy="true" className="h-full bg-[var(--background)]" />}
+                fallback={
+                  <div
+                    aria-busy="true"
+                    className="h-full bg-[var(--background)]"
+                  />
+                }
               >
                 {children}
               </Suspense>

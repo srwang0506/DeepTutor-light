@@ -152,7 +152,9 @@ export default function PageReader({
   /** The chapter outline starts parked so it never covers the prose unasked. */
   const [outlineCollapsed, setOutlineCollapsed] = useState(true);
   const [inserting, setInserting] = useState(false);
-  const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
+  const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(
+    null,
+  );
   const [readingPercent, setReadingPercent] = useState(0);
   const [chapterHasScroll, setChapterHasScroll] = useState(false);
   const pendingScrollPlacementRef = useRef<ChapterScrollPlacement>("start");
@@ -186,7 +188,8 @@ export default function PageReader({
       }),
     );
     setChapterHasScroll(
-      scrollContainer.scrollHeight - scrollContainer.clientHeight > SCROLL_EDGE_TOLERANCE_PX,
+      scrollContainer.scrollHeight - scrollContainer.clientHeight >
+        SCROLL_EDGE_TOLERANCE_PX,
     );
   }, [scrollContainer]);
 
@@ -203,7 +206,8 @@ export default function PageReader({
     // State changes before App Router finishes updating the URL. Let the
     // destination route consume this cross-mount intent; the departing page
     // must not clear it during that short transition window.
-    const persistedEnd = pathname === targetPath && hasPendingChapterEnd(page.book_id, page.id);
+    const persistedEnd =
+      pathname === targetPath && hasPendingChapterEnd(page.book_id, page.id);
     const pendingMatchesPage = requestedPageId === page.id || persistedEnd;
     const placement =
       requestedPageId === page.id
@@ -220,7 +224,8 @@ export default function PageReader({
     // reader. Only a page transition or an explicit pending placement may.
     if (!isNewPage && !pendingMatchesPage) return;
 
-    const waitingForContent = page.blocks.length === 0 && (loading || (page.block_count ?? 0) > 0);
+    const waitingForContent =
+      page.blocks.length === 0 && (loading || (page.block_count ?? 0) > 0);
     // "Start" is safe on an empty summary and keeps its old scroll position
     // from surviving into the hydrated chapter. "End" must wait for content.
     if (waitingForContent && placement === "end") return;
@@ -230,7 +235,8 @@ export default function PageReader({
       window.requestAnimationFrame(() => {
         pendingFrames.push(
           window.requestAnimationFrame(() => {
-            scrollContainer.scrollTop = placement === "end" ? scrollContainer.scrollHeight : 0;
+            scrollContainer.scrollTop =
+              placement === "end" ? scrollContainer.scrollHeight : 0;
             updateReadingProgress();
             // Consume the placement only after it has actually reached the
             // DOM. Hydration can rerun this effect between the two frames;
@@ -281,7 +287,13 @@ export default function PageReader({
     };
     scrollContainer.addEventListener("scroll", handler, { passive: true });
     return () => scrollContainer.removeEventListener("scroll", handler);
-  }, [scrollContainer, userToggled, updateReadingProgress, setHeaderCollapsed, setUserToggled]);
+  }, [
+    scrollContainer,
+    userToggled,
+    updateReadingProgress,
+    setHeaderCollapsed,
+    setUserToggled,
+  ]);
 
   const normalizeText = useCallback((value: string): string => {
     return (value || "").replace(/\s+/g, " ").trim();
@@ -308,7 +320,9 @@ export default function PageReader({
       anchor && anchor.nodeType === Node.TEXT_NODE
         ? anchor.parentElement
         : (anchor as HTMLElement | null);
-    const blockEl = anchorEl?.closest?.("[data-block-id]") as HTMLElement | null;
+    const blockEl = anchorEl?.closest?.(
+      "[data-block-id]",
+    ) as HTMLElement | null;
     const blockId = blockEl?.getAttribute("data-block-id") || "";
 
     const rawContext = blockEl?.textContent || selection.toString();
@@ -317,9 +331,12 @@ export default function PageReader({
     const sourceStart = normalizedContext.indexOf(sourceText);
     const sourceEnd = sourceStart >= 0 ? sourceStart + sourceText.length : -1;
     const beforeStart = sourceStart >= 0 ? Math.max(0, sourceStart - 120) : 0;
-    const afterEnd = sourceEnd >= 0 ? Math.min(normalizedContext.length, sourceEnd + 120) : 0;
-    const contextBefore = sourceStart >= 0 ? normalizedContext.slice(beforeStart, sourceStart) : "";
-    const contextAfter = sourceEnd >= 0 ? normalizedContext.slice(sourceEnd, afterEnd) : "";
+    const afterEnd =
+      sourceEnd >= 0 ? Math.min(normalizedContext.length, sourceEnd + 120) : 0;
+    const contextBefore =
+      sourceStart >= 0 ? normalizedContext.slice(beforeStart, sourceStart) : "";
+    const contextAfter =
+      sourceEnd >= 0 ? normalizedContext.slice(sourceEnd, afterEnd) : "";
 
     // Persistent content identity consumed by the book API, not a browser URL.
     const sourceLocator = blockId
@@ -343,7 +360,10 @@ export default function PageReader({
       // that state so they cannot skip a chapter before its height is known.
       if (loading && page?.blocks.length === 0) return false;
 
-      if (!scrollContainer || scrollContainer.clientHeight <= SCROLL_EDGE_TOLERANCE_PX) {
+      if (
+        !scrollContainer ||
+        scrollContainer.clientHeight <= SCROLL_EDGE_TOLERANCE_PX
+      ) {
         return false;
       }
 
@@ -357,7 +377,8 @@ export default function PageReader({
         pendingScrollPlacementRef.current = "end";
         pendingScrollPlacementPageIdRef.current = previousPage.id;
         const currentBookId = bookId || page?.book_id;
-        if (currentBookId) rememberPendingChapterEnd(currentBookId, previousPage.id);
+        if (currentBookId)
+          rememberPendingChapterEnd(currentBookId, previousPage.id);
         onNavigate?.(previousPage.id);
         return true;
       }
@@ -388,7 +409,8 @@ export default function PageReader({
       // Never steal arrow keys from a field the reader is typing in.
       if (
         target &&
-        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+        (target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
       ) {
         return;
       }
@@ -422,7 +444,8 @@ export default function PageReader({
    * broken chapter the reader is expected to fill in by hand. The chapter's
    * own status is the honest answer and does not care who started the run.
    */
-  const writing = loading || page.status === "planning" || page.status === "generating";
+  const writing =
+    loading || page.status === "planning" || page.status === "generating";
   /** Owed a run, with nothing working on it — the reader can start one. */
   const queued = !writing && page.status === "pending";
   /**
@@ -434,9 +457,14 @@ export default function PageReader({
    * is a load, not an empty chapter, and rendering it as one leaves a blank
    * page under a chapter the sidebar says is ready.
    */
-  const hydrating = !writing && !queued && page.blocks.length === 0 && (page.block_count ?? 0) > 0;
+  const hydrating =
+    !writing &&
+    !queued &&
+    page.blocks.length === 0 &&
+    (page.block_count ?? 0) > 0;
   const hasFailedBlocks = failedBlocks.length > 0;
-  const canCaptureSelection = !!onCaptureSelection && !loading && page.blocks.length > 0;
+  const canCaptureSelection =
+    !!onCaptureSelection && !loading && page.blocks.length > 0;
 
   return (
     // The outer container is `relative` so the floating outline nav can
@@ -446,10 +474,10 @@ export default function PageReader({
       <header
         className={[
           "bg-[var(--background)] transition-all duration-200 ease-out",
-          headerCollapsed ? "px-8 py-2" : "px-8 py-5",
+          headerCollapsed ? "px-5 py-2 sm:px-8" : "px-5 py-5 sm:px-8",
         ].join(" ")}
       >
-        <div className="mx-auto flex w-full max-w-[78ch] items-start justify-between gap-3">
+        <div className="mx-auto flex w-full max-w-[68ch] flex-col gap-3 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0 flex-1">
             <h1
               className={[
@@ -475,11 +503,19 @@ export default function PageReader({
               </span>
             )}
             {onToggleBookmark && (
-              <Tooltip label={bookmarked ? t("Remove bookmark") : t("Bookmark this chapter")}>
+              <Tooltip
+                label={
+                  bookmarked ? t("Remove bookmark") : t("Bookmark this chapter")
+                }
+              >
                 <button
                   type="button"
                   onClick={onToggleBookmark}
-                  aria-label={bookmarked ? t("Remove bookmark") : t("Bookmark this chapter")}
+                  aria-label={
+                    bookmarked
+                      ? t("Remove bookmark")
+                      : t("Bookmark this chapter")
+                  }
                   aria-pressed={bookmarked}
                   className={`inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
                     bookmarked
@@ -533,10 +569,10 @@ export default function PageReader({
       <div
         ref={setScrollContainer}
         data-testid="chapter-scroll-container"
-        className="flex-1 overflow-y-auto px-8 py-8"
+        className="flex-1 overflow-y-auto px-5 py-8 sm:px-8"
       >
         {(writing || hydrating) && page.blocks.length === 0 ? (
-          <div className="mx-auto w-full max-w-[78ch]">
+          <div className="mx-auto w-full max-w-[68ch]">
             <ActivityHeader
               orb="composing"
               label={
@@ -551,7 +587,7 @@ export default function PageReader({
         ) : queued && page.blocks.length === 0 ? (
           // Queued is not empty and not broken. Say which it is, and keep the
           // manual way in: opening a chapter promotes it in the compile queue.
-          <div className="mx-auto w-full max-w-[78ch] space-y-3">
+          <div className="mx-auto w-full max-w-[68ch] space-y-3">
             <p className="text-sm text-[var(--muted-foreground)]">
               {t(
                 "This chapter has not been written yet. It will be generated in turn — or start it now.",
@@ -569,7 +605,7 @@ export default function PageReader({
             )}
           </div>
         ) : (
-          <article className="mx-auto flex w-full max-w-[78ch] flex-col gap-6 [&>:first-child]:mt-0">
+          <article className="mx-auto flex w-full max-w-[68ch] flex-col gap-6 [&>:first-child]:mt-0">
             {hasFailedBlocks && (
               <div className="rounded-2xl border border-amber-300/70 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
                 <div className="mb-2 flex items-center justify-between gap-3">
@@ -602,13 +638,18 @@ export default function PageReader({
                     const failure = block.metadata?.failure as
                       { kind?: string; message?: string } | undefined;
                     return (
-                      <div key={block.id} className="flex flex-wrap items-center gap-2">
+                      <div
+                        key={block.id}
+                        className="flex flex-wrap items-center gap-2"
+                      >
                         <code className="rounded bg-white/50 px-1.5 py-0.5 dark:bg-white/10">
                           {block.type}
                         </code>
                         <span>
                           {failure?.kind || t("error")}:{" "}
-                          {block.error || failure?.message || t("Unknown error")}
+                          {block.error ||
+                            failure?.message ||
+                            t("Unknown error")}
                         </span>
                         {onRegenerateBlock && (
                           <button
@@ -625,7 +666,11 @@ export default function PageReader({
               </div>
             )}
             {page.blocks.map((block) => (
-              <div key={block.id} id={`block-${block.id}`} className="scroll-mt-6">
+              <div
+                key={block.id}
+                id={`block-${block.id}`}
+                className="scroll-mt-6"
+              >
                 <BlockRenderer
                   block={block}
                   onRegenerate={onRegenerateBlock}
@@ -704,8 +749,8 @@ export default function PageReader({
       </div>
 
       {(previousPage || nextPage) && onNavigate && (
-        <footer className="bg-[var(--background)] px-8 pb-3 pt-1">
-          <div className="mx-auto flex w-full max-w-[78ch] items-center justify-between gap-3">
+        <footer className="bg-[var(--background)] px-5 pb-3 pt-1 sm:px-8">
+          <div className="mx-auto flex w-full max-w-[68ch] items-center justify-between gap-3">
             <NavButton
               page={previousPage}
               direction="previous"
@@ -713,19 +758,19 @@ export default function PageReader({
               onNavigate={onNavigate}
             />
             <div className="flex min-w-0 shrink-0 flex-col items-center gap-1">
-              <span className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]/70">
+              <span className="hidden text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]/70 sm:block">
                 {t("← / → to turn pages")}
               </span>
               {chapterHasScroll && (
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-[var(--muted-foreground)]/70">
+                  <span className="hidden text-[10px] text-[var(--muted-foreground)]/70 sm:inline">
                     {t("Chapter progress: {{percent}}%", {
                       percent: readingPercent,
                     })}
                   </span>
                   <progress
                     data-testid="chapter-progress"
-                    className="h-1.5 w-24 accent-[var(--primary)]"
+                    className="h-1.5 w-16 accent-[var(--primary)] sm:w-24"
                     max={100}
                     value={readingPercent}
                     aria-label={t("Chapter progress: {{percent}}%", {
@@ -787,8 +832,10 @@ function NavButton({
         >
           {!isNext && <ChevronLeft className="h-3.5 w-3.5 shrink-0" />}
           <span className="min-w-0">
-            <span className="block text-[10px] uppercase tracking-wider opacity-70">{label}</span>
-            <span className="block truncate">{page.title}</span>
+            <span className="block text-[10px] uppercase tracking-wider opacity-70">
+              {label}
+            </span>
+            <span className="hidden truncate sm:block">{page.title}</span>
           </span>
           {isNext && <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
         </button>

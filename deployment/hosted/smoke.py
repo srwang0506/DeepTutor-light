@@ -7,6 +7,7 @@ from http.cookies import SimpleCookie
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -62,6 +63,14 @@ def verify(cookie):
     headers = {"Cookie": cookie}
     status, _, body = request("/chat", {**headers, "Accept": "text/html"})
     assert status == 200 and b"DeepTutor" in body, ("chat", status)
+    asset = re.search(rb'["\x27](/_next/static/[^"\x27?]+\.js)', body)
+    assert asset, "chat must contain a versioned script"
+    script = asset.group(1).decode("ascii")
+    assert request(script)[0] == 401, "a script still requires a session"
+    status, metadata, data = request(script, {**headers, "Accept-Encoding": "gzip"})
+    assert status == 200 and data, ("script", status)
+    assert "javascript" in metadata["Content-Type"], metadata["Content-Type"]
+    assert "private" in metadata["Cache-Control"] and "immutable" in metadata["Cache-Control"]
     status, image_headers, image_body = request(
         "/_next/image?url=%2Fbrand%2Fcolor-logo.png&w=64&q=75",
         {**headers, "Accept": "image/webp"},
@@ -167,7 +176,9 @@ def review_fixture(cookie):
     )
     choices = json_api(cookie, base + "/writing/engines", workspace=workspace)
     assert "tectonic" in choices["engines"]
-    manuscript = json_api(cookie, base + "/manuscripts", {"title": "Writing fixture", "engine": "tectonic"}, workspace)
+    manuscript = json_api(
+        cookie, base + "/manuscripts", {"title": "Writing fixture", "engine": "tectonic"}, workspace
+    )
     writer = base + "/manuscripts/" + manuscript["id"]
     index = json_api(cookie, writer + "/editor", workspace=workspace)
     assert index["main"] == "main.tex" and index["sources"]["main.tex"].strip()
@@ -180,15 +191,21 @@ def review_fixture(cookie):
             break
         time.sleep(1)
     if build["data"]["status"] != "succeeded":
-        status, _, body = request(base + "/builds/" + build["id"] + "/build.log",
-                                  {"Cookie": cookie, "X-DeepTutor-Workspace": workspace})
+        status, _, body = request(
+            base + "/builds/" + build["id"] + "/build.log",
+            {"Cookie": cookie, "X-DeepTutor-Workspace": workspace},
+        )
         # This run creates its own public fixture. Log only the TeX job's output.
         detail = body[-1500:].decode(errors="replace") if status == 200 else str(status)
         raise AssertionError("Portable manuscript compilation failed: " + detail)
     assert "preview.pdf" in build["data"]["outputs"]
     return {
-        "id": review["id"], "workspace": workspace, "original": original + "/files/" + digest,
-        "writer": writer, "version": version["commit"], "build_id": build["id"],
+        "id": review["id"],
+        "workspace": workspace,
+        "original": original + "/files/" + digest,
+        "writer": writer,
+        "version": version["commit"],
+        "build_id": build["id"],
         "preview_hash": preview_hash(cookie, workspace, build["id"]),
     }
 
@@ -218,9 +235,14 @@ def main():
             state["cookie"], paper["original"] + "/pages/1", workspace=paper["workspace"]
         )
         assert review["id"] == paper["id"] and page["text"].strip()
-        versions = json_api(state["cookie"], paper["writer"] + "/versions", workspace=paper["workspace"])
+        versions = json_api(
+            state["cookie"], paper["writer"] + "/versions", workspace=paper["workspace"]
+        )
         assert any(version["commit"] == paper["version"] for version in versions)
-        assert preview_hash(state["cookie"], paper["workspace"], paper["build_id"]) == paper["preview_hash"]
+        assert (
+            preview_hash(state["cookie"], paper["workspace"], paper["build_id"])
+            == paper["preview_hash"]
+        )
         print(
             "The session, saved study note, original PDF and review reopened on a fresh container."
         )

@@ -23,7 +23,7 @@ export default function NoteFlashcards({
   readOnly: boolean
   onChange: (props: { data: string }) => void
 }) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const zh = i18n.language.startsWith('zh')
   let payload: Record<string, unknown> = {}
   try {
@@ -83,18 +83,18 @@ export default function NoteFlashcards({
     })
   }
   return (
-    <section className="dt-note-cards" aria-label={zh ? '笔记闪卡' : 'Notebook flashcards'}>
+    <section className="dt-note-cards" aria-label={zh ? '笔记闪卡' : t('Notebook flashcards')}>
       <header>
-        <span>{zh ? '独立回忆' : 'Active recall'}</span>
+        <span>{zh ? '独立回忆' : t('Active recall')}</span>
         <small>
           {cards.length
             ? `${Math.min(index + 1, cards.length)} / ${cards.length}`
             : zh
               ? '从一个问题开始'
-              : 'Start with a question'}
+              : t('Start with a question')}
         </small>
         {!readOnly && (
-          <button onClick={create} aria-label={zh ? '添加卡片' : 'Add card'}>
+          <button onClick={create} aria-label={zh ? '添加卡片' : t('Add card')}>
             <Plus size={15} />
           </button>
         )}
@@ -102,7 +102,7 @@ export default function NoteFlashcards({
       {draft ? (
         <div className="dt-note-card-editor">
           <label>
-            {zh ? '问题' : 'Question'}
+            {zh ? '问题' : t('Question')}
             <textarea
               autoFocus
               value={draft.front}
@@ -111,7 +111,7 @@ export default function NoteFlashcards({
             />
           </label>
           <label>
-            {zh ? '答案' : 'Answer'}
+            {zh ? '答案' : t('Answer')}
             <textarea
               value={draft.back}
               onChange={e => setDraft({ ...draft, back: e.target.value })}
@@ -121,12 +121,12 @@ export default function NoteFlashcards({
           <p>
             {zh
               ? '内容修改保留卡片身份。实质变更会在下次复习时让你选择排期。'
-              : 'Identity is preserved. Substantive changes ask you to choose the review schedule.'}
+              : t('Identity is preserved. Substantive changes ask you to choose the review schedule.')}
           </p>
           <footer>
             <button onClick={() => setDraft(null)}>
               <X size={14} />
-              {zh ? '取消' : 'Cancel'}
+              {zh ? '取消' : t('Cancel')}
             </button>
             <button
               className="is-primary"
@@ -134,7 +134,7 @@ export default function NoteFlashcards({
               onClick={save}
             >
               <Check size={14} />
-              {zh ? '保存卡片' : 'Save card'}
+              {zh ? '保存卡片' : t('Save card')}
             </button>
           </footer>
         </div>
@@ -145,10 +145,10 @@ export default function NoteFlashcards({
               {flipped
                 ? zh
                   ? '答案'
-                  : 'Answer'
+                  : t('Answer')
                 : zh
                   ? '先回忆，再翻面'
-                  : 'Recall before revealing'}
+                  : t('Recall before revealing')}
             </small>
             <span>{flipped ? current.back : current.front}</span>
           </button>
@@ -159,13 +159,13 @@ export default function NoteFlashcards({
                 setIndex(i => i - 1)
                 setFlipped(false)
               }}
-              aria-label={zh ? '上一张' : 'Previous card'}
+              aria-label={zh ? '上一张' : t('Previous card')}
             >
               <ChevronLeft size={16} />
             </button>
             <button onClick={() => setFlipped(!flipped)}>
               <RotateCcw size={14} />
-              {zh ? '翻面' : 'Flip'}
+              {zh ? '翻面' : t('Flip')}
             </button>
             {!readOnly && (
               <button
@@ -175,12 +175,12 @@ export default function NoteFlashcards({
                 }}
               >
                 <Pencil size={14} />
-                {zh ? '编辑' : 'Edit'}
+                {zh ? '编辑' : t('Edit')}
               </button>
             )}
             {!readOnly && (
               <button
-                aria-label={zh ? '移除这张卡片' : 'Remove this card'}
+                aria-label={zh ? '移除这张卡片' : t('Remove this card')}
                 onClick={() => {
                   onChange({
                     data: JSON.stringify({
@@ -201,7 +201,7 @@ export default function NoteFlashcards({
                 setIndex(i => i + 1)
                 setFlipped(false)
               }}
-              aria-label={zh ? '下一张' : 'Next card'}
+              aria-label={zh ? '下一张' : t('Next card')}
             >
               <ChevronRight size={16} />
             </button>
@@ -209,14 +209,14 @@ export default function NoteFlashcards({
           <p className="dt-note-card-caption">
             {zh
               ? '翻看不计入掌握度。到期卡片会出现在「今日学习」。'
-              : 'Browsing does not mark mastery. Due cards appear in Today.'}
+              : t('Browsing does not mark mastery. Due cards appear in Today.')}
           </p>
         </>
       ) : (
         !readOnly && (
           <button className="dt-note-card-empty" onClick={create}>
             <Plus size={18} />
-            {zh ? '写下第一张卡片' : 'Write your first card'}
+            {zh ? '写下第一张卡片' : t('Write your first card')}
           </button>
         )
       )}

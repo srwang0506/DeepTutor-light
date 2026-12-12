@@ -6,10 +6,18 @@ import { StudyWorkspaceShell } from "@/components/study/StudyWorkspaceShell";
 
 import { COMMAND_CONFIRMATION_FAILED } from "@/features/chat/transport/command-delivery";
 
-import { ResourceReuseContext, useResourceReusePolicy } from "@/components/chat/home/ResourceReuse";
+import { useChatPartnerChoice } from "@/features/chat/controllers/useChatPartnerChoice";
+import {
+  ResourceReuseContext,
+  useResourceReusePolicy,
+} from "@/components/chat/home/ResourceReuse";
 import { retainedKnowledgeBases } from "@/lib/resource-reuse";
-import { knowledgeBaseRef } from "@/lib/knowledge-helpers";
-import { activeWorkspaceId, navigateTask, scopedUrl } from "@/lib/workspace-scope";
+import { connectedAgents, knowledgeBaseRef } from "@/lib/knowledge-helpers";
+import {
+  activeWorkspaceId,
+  navigateTask,
+  scopedUrl,
+} from "@/lib/workspace-scope";
 import { watchingRoute } from "@/lib/learning-routes";
 
 import { useChatWorkspaces } from "@/hooks/useChatWorkspaces";
@@ -17,7 +25,15 @@ import { useComposerResources } from "@/hooks/useComposerResources";
 import { useActiveWorkspaceId } from "@/hooks/useActiveWorkspaceId";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useChatRouteSession } from "@/features/chat/controllers/useChatRouteSession";
 import { waitForReplyLanguageSave } from "@/features/chat/controllers/reply-language-save";
 
@@ -30,20 +46,25 @@ import ChatComposer from "@/components/chat/home/ChatComposer";
 import { ChatMessageList } from "@/features/chat/messages";
 import { TurnNavigator } from "@/components/chat/home/TurnNavigator";
 import SessionLoadingView from "@/components/chat/home/SessionLoadingView";
-import { SESSION_LOAD_TIMEOUT_MS, shouldSurfaceLoadFailure } from "@/lib/session-load";
+import {
+  SESSION_LOAD_TIMEOUT_MS,
+  shouldSurfaceLoadFailure,
+} from "@/lib/session-load";
 import { PageCustomizeButton } from "@/components/customization/PageCustomizeButton";
 import StarterSuggestions from "@/components/chat/home/StarterSuggestions";
-// Imported eagerly so the drawer shell is always mounted off-screen —
-// clicking a chip becomes a single CSS class flip, no chunk fetch + double
-// render. The heavy renderers inside still load lazily.
-import FilePreviewDrawer from "@/components/chat/preview/FilePreviewDrawer";
 import { buildSessionActivity } from "@/lib/session-activity";
 import Tooltip from "@/shared/ui/Tooltip";
 import SessionViewerPanel, {
   type SessionViewerPanelHandle,
 } from "@/components/chat/home/LazySessionViewerPanel";
-import { QuizFollowupProvider, useQuizFollowupController } from "@/context/QuizFollowupContext";
-import { GeogebraTabProvider, useGeogebraTabOpener } from "@/context/GeogebraTabContext";
+import {
+  QuizFollowupProvider,
+  useQuizFollowupController,
+} from "@/context/QuizFollowupContext";
+import {
+  GeogebraTabProvider,
+  useGeogebraTabOpener,
+} from "@/context/GeogebraTabContext";
 import { Archive, PanelRight } from "lucide-react";
 import ChatSessionMenu from "@/features/chat/components/ChatSessionMenu";
 import HeaderActionButton from "@/features/chat/components/HeaderActionButton";
@@ -59,13 +80,19 @@ import {
   type MessageRequestSnapshot,
 } from "@/features/chat/ChatStateAdapter";
 import { useAppShell } from "@/context/AppShellContext";
-import { readStoredResponseLanguage } from "@/context/app-shell-storage";
+import {
+  readStoredResponseLanguage,
+  subscribeResponseLanguage,
+} from "@/context/app-shell-storage";
 import { RESPONSE_LANGUAGE_OPTIONS } from "@/features/settings/store/response-language-options";
 
 import type { FilePreviewSource } from "@/components/chat/preview/previewerFor";
 import type { LLMSelection, StreamEvent } from "@/features/chat/model/protocol";
 import { selectAttachmentProcessing } from "@/features/chat/selectors/attachment-processing";
-import { extractBase64FromDataUrl, readFileAsDataUrl } from "@/lib/file-attachments";
+import {
+  extractBase64FromDataUrl,
+  readFileAsDataUrl,
+} from "@/lib/file-attachments";
 import {
   fileToPendingAttachment,
   selectAttachmentFiles,
@@ -81,13 +108,19 @@ import {
 } from "@/lib/ask-user-state";
 import { notify } from "@/lib/notifications";
 import { copyText } from "@/lib/clipboard";
+import { CAPABILITY_LABEL } from "@/lib/capability-routes";
 import { useChatAutoScroll } from "@/hooks/useChatAutoScroll";
 import { useContextBudget } from "@/hooks/useContextBudget";
 import { useMeasuredHeight } from "@/hooks/useMeasuredHeight";
 import { useSessionThreads } from "@/hooks/useSessionThreads";
 import { useSetupSync } from "@/hooks/useSetupSync";
 import { consumePendingPrompt } from "@/lib/pending-prompt";
-import { consumeStudioReferences, studioReferenceHref, studioReferenceKey, type StudioSourceItem } from "@/lib/studio-references";
+import {
+  consumeStudioReferences,
+  studioReferenceHref,
+  studioReferenceKey,
+  type StudioSourceItem,
+} from "@/lib/studio-references";
 import { useKeyedState } from "@/hooks/useKeyedState";
 import { useRecoveryPrincipal } from "@/hooks/useRecoveryPrincipal";
 import { recoveryPrincipal } from "@/lib/recovery-principal";
@@ -118,8 +151,15 @@ import {
 import { listKnowledgeBases } from "@/features/knowledge/api/catalog";
 import { getSubagentSettings } from "@/lib/subagents-api";
 import { useLLMOptions } from "@/hooks/useLLMOptions";
-import { getEnabledOptionalTools, invalidateEnabledOptionalToolsCache } from "@/lib/tools-settings";
-import { ALL_TOOLS, getChatCapability, type ToolName } from "@/features/capabilities/presentation";
+import {
+  getEnabledOptionalTools,
+  invalidateEnabledOptionalToolsCache,
+} from "@/lib/tools-settings";
+import {
+  ALL_TOOLS,
+  getChatCapability,
+  type ToolName,
+} from "@/features/capabilities/presentation";
 import { useCapabilityCatalog } from "@/features/capabilities/useCapabilityCatalog";
 import { browserStorage } from "@/shared/storage";
 import { downloadChatMarkdown } from "@/lib/chat-export";
@@ -127,15 +167,35 @@ import { buildChatOutline, scrollToChatTurn } from "@/lib/chat-outline";
 import { buildConversationNotebookSave } from "@/lib/conversation-notebook-save";
 import { isPlaceholderSessionTitle } from "@/lib/session-title";
 import type { SpaceMemoryFile } from "@/lib/space-items";
-import { selectedBooksToPayload, type SelectedBookReference } from "@/lib/book-references";
-import { selectedReadingsToPayload, type SelectedReadingReference } from "@/lib/reading-references";
-import { normalizeSelectedText, textFromDomSelection } from "@/lib/selection-text";
+import {
+  selectedBooksToPayload,
+  type SelectedBookReference,
+} from "@/lib/book-references";
+import {
+  selectedReadingsToPayload,
+  type SelectedReadingReference,
+} from "@/lib/reading-references";
+import {
+  normalizeSelectedText,
+  textFromDomSelection,
+} from "@/lib/selection-text";
 import {
   isQuoteAttachment,
   quoteAttachment,
   quoteText,
   type QuotePendingAttachment,
 } from "@/lib/quote-attachments";
+import {
+  InlineAnswersProvider,
+  inlineAnswerKey,
+  type InlineAnswer,
+} from "@/features/chat/inline-answers/context";
+import {
+  answerAttachment,
+  readAnswerAttachment,
+  type AnswerAttachmentPayload,
+} from "@/features/chat/inline-answers/answer-attachment";
+import "@/features/chat/inline-answers/inline-answers.css";
 import type { SideChatResponder } from "@/lib/side-chat";
 import QueuedMessages from "@/features/chat/components/QueuedMessages";
 import SelectionActions, {
@@ -143,52 +203,96 @@ import SelectionActions, {
 } from "@/features/chat/components/SelectionActions";
 import { shouldReturnToChatAfterResearch } from "@/lib/deep-research-report";
 
-const NotebookRecordPicker = dynamic(() => import("@/components/notebook/NotebookRecordPicker"), {
-  ssr: false,
-});
-const HistorySessionPicker = dynamic(() => import("@/components/chat/HistorySessionPicker"), {
-  ssr: false,
-});
-const MyAgentsPicker = dynamic(() => import("@/components/chat/MyAgentsPicker"), {
-  ssr: false,
-});
-const QuestionBankPicker = dynamic(() => import("@/components/chat/QuestionBankPicker"), {
-  ssr: false,
-});
+const FilePreviewDrawer = dynamic(
+  () => import("@/components/chat/preview/FilePreviewDrawer"),
+  { ssr: false },
+);
+
+const NotebookRecordPicker = dynamic(
+  () => import("@/components/notebook/NotebookRecordPicker"),
+  {
+    ssr: false,
+  },
+);
+const HistorySessionPicker = dynamic(
+  () => import("@/components/chat/HistorySessionPicker"),
+  {
+    ssr: false,
+  },
+);
+const MyAgentsPicker = dynamic(
+  () => import("@/components/chat/MyAgentsPicker"),
+  {
+    ssr: false,
+  },
+);
+const QuestionBankPicker = dynamic(
+  () => import("@/components/chat/QuestionBankPicker"),
+  {
+    ssr: false,
+  },
+);
 const MemoryPicker = dynamic(() => import("@/components/chat/MemoryPicker"), {
   ssr: false,
 });
-const BookReferencePicker = dynamic(() => import("@/components/chat/BookReferencePicker"), {
-  ssr: false,
-});
-const ReadingReferencePicker = dynamic(() => import("@/components/chat/ReadingReferencePicker"), {
-  ssr: false,
-});
-const StudioReferencePicker = dynamic(() => import("@/components/chat/StudioReferencePicker"), { ssr: false });
-const SaveToNotebookModal = dynamic(() => import("@/components/notebook/SaveToNotebookModal"), {
-  ssr: false,
-});
+const BookReferencePicker = dynamic(
+  () => import("@/components/chat/BookReferencePicker"),
+  {
+    ssr: false,
+  },
+);
+const ReadingReferencePicker = dynamic(
+  () => import("@/components/chat/ReadingReferencePicker"),
+  {
+    ssr: false,
+  },
+);
+const StudioReferencePicker = dynamic(
+  () => import("@/components/chat/StudioReferencePicker"),
+  { ssr: false },
+);
+const SaveToNotebookModal = dynamic(
+  () => import("@/components/notebook/SaveToNotebookModal"),
+  {
+    ssr: false,
+  },
+);
 // Activity-panel config card hosts the capability-specific form (Quiz /
 // Animator / Visualize / Research). Lazy-loaded so capabilities that
 // don't need a form (Chat / Solve) don't ship the form JS.
-const CapabilityConfigCard = dynamic(() => import("@/components/chat/home/CapabilityConfigCard"), {
-  ssr: false,
-});
-const QuizConfigPanel = dynamic(() => import("@/components/quiz/QuizConfigPanel"), { ssr: false });
-const VisualizeConfigPanel = dynamic(() => import("@/components/visualize/VisualizeConfigPanel"), {
-  ssr: false,
-});
-const ResearchConfigPanel = dynamic(() => import("@/components/research/ResearchConfigPanel"), {
-  ssr: false,
-});
+const CapabilityConfigCard = dynamic(
+  () => import("@/components/chat/home/CapabilityConfigCard"),
+  {
+    ssr: false,
+  },
+);
+const QuizConfigPanel = dynamic(
+  () => import("@/components/quiz/QuizConfigPanel"),
+  { ssr: false },
+);
+const VisualizeConfigPanel = dynamic(
+  () => import("@/components/visualize/VisualizeConfigPanel"),
+  {
+    ssr: false,
+  },
+);
+const ResearchConfigPanel = dynamic(
+  () => import("@/components/research/ResearchConfigPanel"),
+  {
+    ssr: false,
+  },
+);
 
 /* ------------------------------------------------------------------ */
 /*  Type & data definitions                                           */
 /* ------------------------------------------------------------------ */
 
 interface KnowledgeBase {
+  id?: string;
   name: string;
   is_default?: boolean;
+  available?: boolean;
+  status?: string;
   metadata?: {
     /** Connected-source kind, e.g. "obsidian" | "subagent". */
     type?: string;
@@ -205,6 +309,17 @@ interface KnowledgeBase {
 /*  Helpers                                                           */
 /* ------------------------------------------------------------------ */
 
+/** Capabilities whose config card must be confirmed before sending. */
+const CONFIG_REQUIRED_CAPABILITIES = new Set([
+  "deep_question",
+  "visualize",
+  "deep_research",
+]);
+
+function capabilityRequiresConfig(value: string | null | undefined): boolean {
+  return CONFIG_REQUIRED_CAPABILITIES.has(value || "");
+}
+
 /* ------------------------------------------------------------------ */
 /*  Chat page                                                         */
 /* ------------------------------------------------------------------ */
@@ -213,6 +328,33 @@ export default function ChatWorkspace() {
   const { router, sessionId: sessionIdParam } = useChatRouteSession();
   const requestedWorkspaceId = useActiveWorkspaceId() || null;
   const { t } = useTranslation();
+  const storedResponseLanguage = useSyncExternalStore(
+    subscribeResponseLanguage,
+    readStoredResponseLanguage,
+    () => "en" as const,
+  );
+  useEffect(() => {
+    function showDesktopFileNotice(event: Event) {
+      if (!(event instanceof CustomEvent)) return;
+      const message: unknown = event.detail?.message;
+      const tone: unknown = event.detail?.tone;
+      if (
+        typeof message === "string" &&
+        (tone === "success" || tone === "error")
+      ) {
+        notify(message, { tone });
+      }
+    }
+    window.addEventListener(
+      "deeptutor:desktop-file-notice",
+      showDesktopFileNotice,
+    );
+    return () =>
+      window.removeEventListener(
+        "deeptutor:desktop-file-notice",
+        showDesktopFileNotice,
+      );
+  }, []);
   const {
     capabilities,
     visibleCapabilities,
@@ -226,6 +368,7 @@ export default function ChatWorkspace() {
     setTools,
     setCapability,
     setKBs,
+    initializeKBs,
     setLLMSelection,
     setPersonaSelection,
     setAnswerBy,
@@ -255,8 +398,13 @@ export default function ChatWorkspace() {
 
   const entrySessionId = useRef(state.sessionId);
   const entrySessionKey = useRef(state.sessionKey);
-  const [replyLanguageSavingKey, setReplyLanguageSavingKey] = useState<string | null>(null);
-  const replyLanguageSaveRef = useRef<{ key: string; pending: Promise<void> } | null>(null);
+  const [replyLanguageSavingKey, setReplyLanguageSavingKey] = useState<
+    string | null
+  >(null);
+  const replyLanguageSaveRef = useRef<{
+    key: string;
+    pending: Promise<void>;
+  } | null>(null);
   const handleReplyLanguageChange = useCallback(
     (value: string) => {
       const language = value || null;
@@ -278,9 +426,17 @@ export default function ChatWorkspace() {
     [setReplyLanguageOverride, state.sessionKey, t],
   );
 
-  const resourceReuse = useResourceReusePolicy(state.sessionKey || "draft", state.messages[0]?.id);
+  const resourceReuse = useResourceReusePolicy(
+    state.sessionKey || "draft",
+    state.messages[0]?.id,
+  );
   const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([]);
   const [knowledgeBasesLoaded, setKnowledgeBasesLoaded] = useState(false);
+  const [knowledgeBasesFailed, setKnowledgeBasesFailed] = useState(false);
+  const [knowledgeBasesWorkspace, setKnowledgeBasesWorkspace] = useState<
+    string | null
+  >(null);
+  const knowledgeBasesRequest = useRef(0);
   const availableKbNames = useMemo(
     () => new Set(knowledgeBases.map(knowledgeBaseRef)),
     [knowledgeBases],
@@ -288,7 +444,10 @@ export default function ChatWorkspace() {
   // Sent-message reference chips show the readable KB name; the snapshot
   // stores the qualified ref, so the label is resolved through this map.
   const kbDisplayNames = useMemo(
-    () => Object.fromEntries(knowledgeBases.map((kb) => [knowledgeBaseRef(kb), kb.name])),
+    () =>
+      Object.fromEntries(
+        knowledgeBases.map((kb) => [knowledgeBaseRef(kb), kb.name]),
+      ),
     [knowledgeBases],
   );
   // A connected agent to preselect once it loads, from `?agent=<name>` on the
@@ -310,7 +469,9 @@ export default function ChatWorkspace() {
   // What the composer's skill / MCP pickers may offer, clipped to what this
   // conversation's workspace already allows.
   const resourceCatalog = useComposerResources(state.workspaceId, workspaces);
-  const [draftTaskSelections, setDraftTaskSelections] = useState<Record<string, string[]>>({});
+  const [draftTaskSelections, setDraftTaskSelections] = useState<
+    Record<string, string[]>
+  >({});
   const draftTaskIds = useMemo(
     () => draftTaskSelections[state.sessionKey] ?? [],
     [draftTaskSelections, state.sessionKey],
@@ -327,12 +488,17 @@ export default function ChatWorkspace() {
   // User-toggleable tools the user has enabled in /settings#tools. This is
   // the single source of truth for which optional tools the chat agent may
   // use; the chat composer no longer exposes a picker.
-  const [userEnabledTools, setUserEnabledTools] = useState<string[] | null>(null);
+  const [userEnabledTools, setUserEnabledTools] = useState<string[] | null>(
+    null,
+  );
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const attachmentLimits = useAttachmentLimits();
   const [dragging, setDragging] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
-  const [previewSource, setPreviewSource] = useState<FilePreviewSource | null>(null);
+  const [previewSource, setPreviewSource] = useState<FilePreviewSource | null>(
+    null,
+  );
+  const [previewDrawerOpened, setPreviewDrawerOpened] = useState(false);
   // Right-side panels — Activity (floating cards) and Viewer (full sidebar
   // with tabs for file previews + web pages). Each independently togglable
   // and persisted across reloads.
@@ -358,7 +524,11 @@ export default function ChatWorkspace() {
     (next: boolean) => {
       setViewerPanelOpen(next);
       if (typeof window !== "undefined") {
-        browserStorage.writeRaw("local", "dt:chat:viewer-panel", next ? "1" : "0");
+        browserStorage.writeRaw(
+          "local",
+          "dt:chat:viewer-panel",
+          next ? "1" : "0",
+        );
       }
     },
     [setViewerPanelOpen],
@@ -367,7 +537,11 @@ export default function ChatWorkspace() {
     setViewerPanelOpen((prev) => {
       const next = !prev;
       if (typeof window !== "undefined") {
-        browserStorage.writeRaw("local", "dt:chat:viewer-panel", next ? "1" : "0");
+        browserStorage.writeRaw(
+          "local",
+          "dt:chat:viewer-panel",
+          next ? "1" : "0",
+        );
       }
       return next;
     });
@@ -376,20 +550,24 @@ export default function ChatWorkspace() {
    * Force the panel open on its Activity home. Used by the send-gate when the
    * user tries to send while the active capability still needs its config
    * confirmed — the config card lives on the Activity home, so we open the
-   * panel and switch to it. Also used by the capability-switch auto-open
-   * effect below.
+   * panel and switch to it. Also used when the user picks a capability that
+   * needs configuration (see `handleSelectCapability`).
    */
   const viewerPanelRef = useRef<SessionViewerPanelHandle | null>(null);
   const ensureActivityPanelOpen = useCallback(() => {
     setViewerOpen(true);
     viewerPanelRef.current?.focusActivityHome();
   }, [setViewerOpen]);
-  const attachmentErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attachmentErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const [capMenuOpen, setCapMenuOpen] = useState(false);
   const [quizConfig, setQuizConfig] = useState<DeepQuestionFormConfig>({
     ...DEFAULT_QUIZ_CONFIG,
   });
-  const [quizValidationErrors, setQuizValidationErrors] = useState<string[]>([]);
+  const [quizValidationErrors, setQuizValidationErrors] = useState<string[]>(
+    [],
+  );
   const [quizPdf, setQuizPdf] = useState<File | null>(null);
   const [visualizeConfig, setVisualizeConfig] = useState<VisualizeFormConfig>({
     ...DEFAULT_VISUALIZE_CONFIG,
@@ -404,7 +582,8 @@ export default function ChatWorkspace() {
   // panel before sending. Any subsequent edit to the underlying config
   // invalidates the confirmation, so the user re-confirms once they've
   // adjusted settings. Capability switches also reset this flag.
-  const [capabilityConfigConfirmed, setCapabilityConfigConfirmed] = useState(false);
+  const [capabilityConfigConfirmed, setCapabilityConfigConfirmed] =
+    useState(false);
   // Per-session persistence of the capability-config form. The form lives
   // in local React state, so anything that remounts the page (browser
   // back/forward to /chat/<id>, URL-driven session swap, etc.) would
@@ -478,41 +657,75 @@ export default function ChatWorkspace() {
   const [personaSelectorOpen, setPersonaSelectorOpen] = useState(false);
   const [showMemoryPicker, setShowMemoryPicker] = useState(false);
   const [spaceMenuOpen, setSpaceMenuOpen] = useState(false);
-  const [selectedNotebookRecords, setSelectedNotebookRecords] = useState<SelectedRecord[]>([]);
-  const [selectedBookReferences, setSelectedBookReferences] = useState<SelectedBookReference[]>([]);
+  const [selectedNotebookRecords, setSelectedNotebookRecords] = useState<
+    SelectedRecord[]
+  >([]);
+  const [selectedBookReferences, setSelectedBookReferences] = useState<
+    SelectedBookReference[]
+  >([]);
   const [selectedReadingReferences, setSelectedReadingReferences] = useState<
     SelectedReadingReference[]
   >([]);
   const sourcePrincipal = useRecoveryPrincipal();
-  const studioDraftKey = JSON.stringify([sourcePrincipal, requestedWorkspaceId, sessionIdParam, state.sessionKey]);
+  const studioDraftKey = JSON.stringify([
+    sourcePrincipal,
+    requestedWorkspaceId,
+    sessionIdParam,
+    state.sessionKey,
+  ]);
   // A queued async submit belongs to this exact composer generation, even
   // if a learner switches away and back to the same saved session later.
   const scopedSendRef = useRef<{ key: string } | null>(null);
   useLayoutEffect(() => {
     const binding = { key: studioDraftKey };
     scopedSendRef.current = binding;
-    return () => { scopedSendRef.current = null; };
+    return () => {
+      scopedSendRef.current = null;
+    };
   }, [studioDraftKey]);
-  const [selectedStudioReferences, setSelectedStudioReferences] = useKeyedState<StudioSourceItem[]>(studioDraftKey, []);
-  const [showStudioPicker, setShowStudioPicker] = useKeyedState(studioDraftKey, false);
+  const [selectedStudioReferences, setSelectedStudioReferences] = useKeyedState<
+    StudioSourceItem[]
+  >(studioDraftKey, []);
+  const [showStudioPicker, setShowStudioPicker] = useKeyedState(
+    studioDraftKey,
+    false,
+  );
   useEffect(() => {
-    if (sessionIdParam || state.sessionId || !sourcePrincipal ||
-      state.sessionKey === entrySessionKey.current || state.workspaceId !== requestedWorkspaceId) return;
+    if (
+      sessionIdParam ||
+      state.sessionId ||
+      !sourcePrincipal ||
+      state.sessionKey === entrySessionKey.current ||
+      state.workspaceId !== requestedWorkspaceId
+    )
+      return;
     const references = consumeStudioReferences(requestedWorkspaceId || "");
     if (references.length) setSelectedStudioReferences(references);
-  }, [requestedWorkspaceId, sessionIdParam, setSelectedStudioReferences, sourcePrincipal, state.sessionId, state.sessionKey, state.workspaceId]);
-  const [selectedHistorySessions, setSelectedHistorySessions] = useState<SelectedHistorySession[]>(
-    [],
-  );
+  }, [
+    requestedWorkspaceId,
+    sessionIdParam,
+    setSelectedStudioReferences,
+    sourcePrincipal,
+    state.sessionId,
+    state.sessionKey,
+    state.workspaceId,
+  ]);
+  const [selectedHistorySessions, setSelectedHistorySessions] = useState<
+    SelectedHistorySession[]
+  >([]);
   // Imported-agent conversation references. Same shape as history sessions —
   // they fold into the same history_references payload (see below), so the
   // backend treats them identically; the separate state only keeps the
   // composer's "My Agents" group distinct from "Chat History".
-  const [selectedAgentSessions, setSelectedAgentSessions] = useState<SelectedHistorySession[]>([]);
-  const [selectedQuestionEntries, setSelectedQuestionEntries] = useState<SelectedQuestionEntry[]>(
-    [],
-  );
-  const [selectedMemoryFiles, setSelectedMemoryFiles] = useState<SpaceMemoryFile[]>([]);
+  const [selectedAgentSessions, setSelectedAgentSessions] = useState<
+    SelectedHistorySession[]
+  >([]);
+  const [selectedQuestionEntries, setSelectedQuestionEntries] = useState<
+    SelectedQuestionEntry[]
+  >([]);
+  const [selectedMemoryFiles, setSelectedMemoryFiles] = useState<
+    SpaceMemoryFile[]
+  >([]);
   const dragCounter = useRef(0);
   const capMenuRef = useRef<HTMLDivElement>(null);
   const capBtnRef = useRef<HTMLButtonElement>(null);
@@ -584,8 +797,9 @@ export default function ChatWorkspace() {
 
   const activeCap = useMemo(
     () =>
-      capabilities.find((capability) => capability.value === (state.activeCapability || "")) ??
-      getChatCapability(state.activeCapability),
+      capabilities.find(
+        (capability) => capability.value === (state.activeCapability || ""),
+      ) ?? getChatCapability(state.activeCapability),
     [capabilities, state.activeCapability],
   );
   // Saved conversations can outlive the capability that created them. Once
@@ -600,7 +814,11 @@ export default function ChatWorkspace() {
       !state.activeCapability
     )
       return;
-    if (!capabilities.some((capability) => capability.value === state.activeCapability)) {
+    if (
+      !capabilities.some(
+        (capability) => capability.value === state.activeCapability,
+      )
+    ) {
       setCapability(null);
     }
   }, [
@@ -622,10 +840,18 @@ export default function ChatWorkspace() {
       state.sessionId === sessionIdParam &&
       state.activeCapability === "immersive_watching"
     ) {
-      router.replace(watchingRoute(sessionIdParam, state.workspaceId || ""), { scroll: false });
+      router.replace(watchingRoute(sessionIdParam, state.workspaceId || ""), {
+        scroll: false,
+      });
     }
-  }, [state.activeCapability, state.sessionId, state.workspaceId, sessionIdParam, router]);
-  const capabilityNeedsConfig = isQuizMode || isVisualizeMode || isResearchMode;
+  }, [
+    state.activeCapability,
+    state.sessionId,
+    state.workspaceId,
+    sessionIdParam,
+    router,
+  ]);
+  const capabilityNeedsConfig = capabilityRequiresConfig(activeCap.value);
   const returnedResearchTurnRef = useRef<string | null>(null);
 
   // Deep Research is a one-shot workflow: once its confirmed-outline turn
@@ -638,7 +864,10 @@ export default function ChatWorkspace() {
     const latestAssistant = [...state.messages]
       .reverse()
       .find((message) => message.role === "assistant");
-    if (!latestAssistant || !shouldReturnToChatAfterResearch(latestAssistant.events)) {
+    if (
+      !latestAssistant ||
+      !shouldReturnToChatAfterResearch(latestAssistant.events)
+    ) {
       return;
     }
     const terminal = [...(latestAssistant.events ?? [])]
@@ -649,7 +878,12 @@ export default function ChatWorkspace() {
     returnedResearchTurnRef.current = turnKey;
     setCapability(null);
     setCapabilityConfigConfirmed(false);
-  }, [setCapability, state.activeCapability, state.isStreaming, state.messages]);
+  }, [
+    setCapability,
+    state.activeCapability,
+    state.isStreaming,
+    state.messages,
+  ]);
 
   // Edit-invalidates-confirm wrappers — flipping any field after the user
   // hit *Confirm* should restore the gate so they re-confirm intentionally.
@@ -664,37 +898,24 @@ export default function ChatWorkspace() {
     setQuizPdf(file);
     setCapabilityConfigConfirmed(false);
   }, []);
-  const handleChangeVisualizeConfig = useCallback((next: VisualizeFormConfig) => {
-    setVisualizeConfig(next);
-    setCapabilityConfigConfirmed(false);
-  }, []);
-  const handleChangeResearchConfig = useCallback((next: DeepResearchFormConfig) => {
-    setResearchConfig(next);
-    setCapabilityConfigConfirmed(false);
-  }, []);
+  const handleChangeVisualizeConfig = useCallback(
+    (next: VisualizeFormConfig) => {
+      setVisualizeConfig(next);
+      setCapabilityConfigConfirmed(false);
+    },
+    [],
+  );
+  const handleChangeResearchConfig = useCallback(
+    (next: DeepResearchFormConfig) => {
+      setResearchConfig(next);
+      setCapabilityConfigConfirmed(false);
+    },
+    [],
+  );
   const handleConfirmCapabilityConfig = useCallback(() => {
     setCapabilityConfigConfirmed(true);
   }, []);
 
-  /**
-   * Auto-open the right-side Activity panel when the user switches into a
-   * capability that requires manual configuration (Quiz / Animator /
-   * Visualize / Research). We only fire on the transition from "doesn't
-   * need config" → "needs config" so we don't fight the user if they
-   * close the panel themselves while still in a config-needing mode.
-   *
-   * Tracking via a ref (instead of deps) avoids re-firing whenever the
-   * panel toggles — the open-state flip should be one-shot per cap
-   * transition.
-   */
-  const lastCapabilityNeedsConfigRef = useRef(capabilityNeedsConfig);
-  useEffect(() => {
-    const prev = lastCapabilityNeedsConfigRef.current;
-    lastCapabilityNeedsConfigRef.current = capabilityNeedsConfig;
-    if (!prev && capabilityNeedsConfig && !capabilityConfigConfirmed) {
-      ensureActivityPanelOpen();
-    }
-  }, [capabilityNeedsConfig, capabilityConfigConfirmed, ensureActivityPanelOpen]);
   // Adopt UI preferences the assistant changed mid-conversation: the browser
   // otherwise keeps serving its own cached language/theme and the user is told
   // "done" while nothing visibly changes.
@@ -712,7 +933,10 @@ export default function ChatWorkspace() {
   // switch so a prior chat's guess never lingers as this one's placeholder.
   const [askHint, setAskHint] = useState("");
   const [derivedInputs0, setDerivedInputs0] = useState<readonly unknown[]>([]);
-  if (derivedInputs0.length !== 1 || !Object.is(derivedInputs0[0], state.sessionId)) {
+  if (
+    derivedInputs0.length !== 1 ||
+    !Object.is(derivedInputs0[0], state.sessionId)
+  ) {
     setDerivedInputs0([state.sessionId]);
     (() => {
       setAskHint("");
@@ -775,13 +999,16 @@ export default function ChatWorkspace() {
   const canRenameSession = Boolean(state.sessionId);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const skipTitleCommitRef = useRef(false);
-  const [sessionTitleDraft, setSessionTitleDraft] = useState(displaySessionTitle);
+  const [sessionTitleDraft, setSessionTitleDraft] =
+    useState(displaySessionTitle);
   const [sessionTitleEditing, setSessionTitleEditing] = useState(false);
   // In the page bar the title is the conversation crumb (it switches); in
   // place it is the old click-to-rename heading.
   const titleInBar = usePageBarOffers("instance");
   const [sessionTitleSaving, setSessionTitleSaving] = useState(false);
-  const [sessionTitleError, setSessionTitleError] = useState<string | null>(null);
+  const [sessionTitleError, setSessionTitleError] = useState<string | null>(
+    null,
+  );
   const [derivedInputs1, setDerivedInputs1] = useState<readonly unknown[]>([]);
   if (
     derivedInputs1.length !== 2 ||
@@ -813,10 +1040,8 @@ export default function ChatWorkspace() {
   // does; both read and write the same organization and hear each other
   // through the session-change event.
   const sessionStoreId = state.workspaceId ?? "";
-  const { row: sessionOrganization, apply: applySessionOrganization } = useSessionOrganization(
-    state.sessionId,
-    sessionStoreId,
-  );
+  const { row: sessionOrganization, apply: applySessionOrganization } =
+    useSessionOrganization(state.sessionId, sessionStoreId);
   const sessionArchived = Boolean(sessionOrganization?.preferences?.archived);
   const restoreArchivedSession = useCallback(() => {
     const sid = state.sessionId;
@@ -828,7 +1053,10 @@ export default function ChatWorkspace() {
   const handleSessionMoved = useCallback(
     (row: SessionDetail) => {
       const destination = row.preferences?.workspace_id || null;
-      applySessionOrganization({ ...row, content_workspace_id: destination || "" });
+      applySessionOrganization({
+        ...row,
+        content_workspace_id: destination || "",
+      });
       configureSession({ workspaceId: destination }, state.sessionKey);
       navigateTask(
         sessionRoute({
@@ -861,7 +1089,11 @@ export default function ChatWorkspace() {
     for (let index = state.messages.length - 1; index >= 0; index -= 1) {
       const id = state.messages[index]?.id;
       if (typeof id === "number" && id > 0) {
-        return { title: displaySessionTitle, leafMessageId: id, language: state.language };
+        return {
+          title: displaySessionTitle,
+          leafMessageId: id,
+          language: state.language,
+        };
       }
     }
     return null;
@@ -896,7 +1128,9 @@ export default function ChatWorkspace() {
         viewerPanelRef.current?.closeSideChatThread(thread.session_id);
       } catch (error) {
         notify(
-          error instanceof Error ? error.message : t("The tutor thread could not be deleted."),
+          error instanceof Error
+            ? error.message
+            : t("The tutor thread could not be deleted."),
           { tone: "error" },
         );
         throw error;
@@ -924,7 +1158,9 @@ export default function ChatWorkspace() {
         );
       } catch (error) {
         notify(
-          error instanceof Error ? error.message : t("The tutor thread could not be detached."),
+          error instanceof Error
+            ? error.message
+            : t("The tutor thread could not be detached."),
           { tone: "error" },
         );
         throw error;
@@ -935,13 +1171,17 @@ export default function ChatWorkspace() {
   /** Delete a turn and release any side-chat tab the server detached from it. */
   const handleDeleteTurn = useCallback(
     async (messageId: number) => {
-      const { detachedThreadIds, deletedMessageIds } = await deleteTurn(messageId);
+      const { detachedThreadIds, deletedMessageIds } =
+        await deleteTurn(messageId);
       for (const threadSessionId of detachedThreadIds) {
         // A turn delete removes a user row and its assistant row. Only forget
         // a tab still filed under one of those rows: a learner may already
         // have selected a newer passage, and that pending anchor must survive.
         for (const deletedMessageId of deletedMessageIds) {
-          viewerPanelRef.current?.clearSideChatSource(threadSessionId, deletedMessageId);
+          viewerPanelRef.current?.clearSideChatSource(
+            threadSessionId,
+            deletedMessageId,
+          );
         }
       }
     },
@@ -1002,7 +1242,8 @@ export default function ChatWorkspace() {
     },
     [cancelSessionTitleEdit, commitSessionTitleEdit],
   );
-  const { ref: composerRef, height: composerHeight } = useMeasuredHeight<HTMLDivElement>();
+  const { ref: composerRef, height: composerHeight } =
+    useMeasuredHeight<HTMLDivElement>();
   const researchValidation = useMemo(
     () => validateResearchConfig(researchConfig),
     [researchConfig],
@@ -1061,7 +1302,10 @@ export default function ChatWorkspace() {
     () => selectedQuestionEntries.map((entry) => entry.id),
     [selectedQuestionEntries],
   );
-  const memoryReferencesPayload = useMemo(() => [...selectedMemoryFiles], [selectedMemoryFiles]);
+  const memoryReferencesPayload = useMemo(
+    () => [...selectedMemoryFiles],
+    [selectedMemoryFiles],
+  );
   const { modalMessages: chatSaveMessages, payload: chatSavePayload } = useMemo(
     () =>
       buildConversationNotebookSave(state.messages, {
@@ -1147,7 +1391,10 @@ export default function ChatWorkspace() {
   // Deliberately does not catch. `CopyActionButton` renders 已复制 off this
   // promise resolving, so swallowing the failure here is what made the button
   // announce a success that never happened — to screen readers included.
-  const copyAssistantMessage = useCallback((content: string) => copyText(content), []);
+  const copyAssistantMessage = useCallback(
+    (content: string) => copyText(content),
+    [],
+  );
   /* ---- URL-driven session loading ---- */
 
   const navigateToHome = useCallback(() => {
@@ -1295,13 +1542,26 @@ export default function ChatWorkspace() {
       setSessionLoading(false);
       setSessionLoadFailed(false);
     }
-  }, [sessionIdParam, startSessionLoad, newSession, state.sessionId, requestedWorkspaceId]);
+  }, [
+    sessionIdParam,
+    startSessionLoad,
+    newSession,
+    state.sessionId,
+    requestedWorkspaceId,
+  ]);
 
   /* eslint-enable react-hooks/set-state-in-effect */ // When a new session_id is assigned by the server, update the URL
   useEffect(() => {
-    if (state.sessionId && !sessionIdParam && state.sessionId !== entrySessionId.current) {
+    if (
+      state.sessionId &&
+      !sessionIdParam &&
+      state.sessionId !== entrySessionId.current
+    ) {
       router.replace(
-        scopedUrl(`/chat/${encodeURIComponent(state.sessionId)}`, state.workspaceId || ""),
+        scopedUrl(
+          `/chat/${encodeURIComponent(state.sessionId)}`,
+          state.workspaceId || "",
+        ),
         {
           scroll: false,
         },
@@ -1313,17 +1573,26 @@ export default function ChatWorkspace() {
     setActiveSessionId(state.sessionId || sessionIdParam || null);
   }, [state.sessionId, sessionIdParam, setActiveSessionId]);
 
-  const refreshKnowledgeBases = useCallback(async (options?: { force?: boolean }) => {
-    return listKnowledgeBases({ force: options?.force })
-      .then(async (list) => {
+  const refreshKnowledgeBases = useCallback(
+    async (options?: { force?: boolean }) => {
+      const request = ++knowledgeBasesRequest.current;
+      setKnowledgeBasesLoaded(false);
+      setKnowledgeBasesFailed(false);
+      try {
+        const list = await listKnowledgeBases({ force: options?.force });
+        if (request !== knowledgeBasesRequest.current) return;
         setKnowledgeBases(list);
+        setKnowledgeBasesWorkspace(requestedWorkspaceId);
         setKnowledgeBasesLoaded(true);
-      })
-      .catch(() => {
+      } catch {
+        if (request !== knowledgeBasesRequest.current) return;
         setKnowledgeBasesLoaded(false);
+        setKnowledgeBasesFailed(true);
         setKnowledgeBases([]);
-      });
-  }, []);
+      }
+    },
+    [requestedWorkspaceId],
+  );
 
   /* Load KBs.
    *
@@ -1336,28 +1605,82 @@ export default function ChatWorkspace() {
    * make opening a chat feel slow. The focus/visibility listener below is
    * what keeps these values fresh. */
   useEffect(() => {
-    void refreshKnowledgeBases();
+    let active = true;
+    queueMicrotask(() => { if (active) void refreshKnowledgeBases(); });
+    return () => {
+      active = false;
+      knowledgeBasesRequest.current++;
+    };
   }, [refreshKnowledgeBases]);
+
+  useEffect(() => {
+    if (
+      !knowledgeBasesLoaded ||
+      sessionIdParam ||
+      state.sessionId ||
+      state.knowledgeBasesInitialized ||
+      state.workspaceId !== requestedWorkspaceId ||
+      knowledgeBasesWorkspace !== requestedWorkspaceId
+    )
+      return;
+    const candidates = knowledgeBases.filter(
+      (kb) => kb.available !== false && kb.metadata?.type !== "subagent",
+    );
+    const selected =
+      candidates.length === 1 &&
+      candidates[0].is_default &&
+      candidates[0].status === "ready"
+        ? [knowledgeBaseRef(candidates[0])]
+        : [];
+    initializeKBs(state.sessionKey, state.workspaceId, selected);
+  }, [
+    knowledgeBases,
+    knowledgeBasesLoaded,
+    knowledgeBasesWorkspace,
+    requestedWorkspaceId,
+    sessionIdParam,
+    state.sessionId,
+    state.sessionKey,
+    state.workspaceId,
+    state.knowledgeBasesInitialized,
+    initializeKBs,
+  ]);
 
   // A physical KB delete does not cascade into persisted session preferences.
   // Reconcile only after a successful fetch: an empty result then means every
   // KB was deleted, while a failed request must keep the existing selection.
   useEffect(() => {
-    if (!knowledgeBasesLoaded) return;
+    if (
+      !knowledgeBasesLoaded ||
+      knowledgeBasesWorkspace !== requestedWorkspaceId ||
+      state.workspaceId !== requestedWorkspaceId
+    )
+      return;
     const selected = state.knowledgeBases;
     const pruned = selected.filter((name) => availableKbNames.has(name));
     if (pruned.length !== selected.length) setKBs(pruned);
-  }, [availableKbNames, knowledgeBasesLoaded, state.knowledgeBases, setKBs]);
+  }, [
+    availableKbNames,
+    knowledgeBasesLoaded,
+    knowledgeBasesWorkspace,
+    requestedWorkspaceId,
+    state.workspaceId,
+    state.knowledgeBases,
+    setKBs,
+  ]);
 
-  const refreshUserEnabledTools = useCallback(async (options?: { force?: boolean }) => {
-    return getEnabledOptionalTools({ force: options?.force })
-      .then(async (list) => {
-        setUserEnabledTools(list);
-      })
-      .catch(() => {
-        setUserEnabledTools([]);
-      });
-  }, []);
+  const refreshUserEnabledTools = useCallback(
+    async (options?: { force?: boolean }) => {
+      return getEnabledOptionalTools({ force: options?.force })
+        .then(async (list) => {
+          setUserEnabledTools(list);
+        })
+        .catch(() => {
+          setUserEnabledTools([]);
+        });
+    },
+    [],
+  );
 
   /* Load user tool prefs */
   useEffect(() => {
@@ -1398,10 +1721,18 @@ export default function ChatWorkspace() {
         capabilities[0] ??
         getChatCapability("");
       setCapability(cap.value || null);
+      // Picking a capability that needs configuration (Quiz / Visualize /
+      // Research) brings up its config card. Only this explicit switch does
+      // it: a session that loads or reloads already in such a mode keeps the
+      // panel as the user left it instead of covering the conversation.
+      if (capabilityRequiresConfig(cap.value) && !capabilityNeedsConfig) {
+        ensureActivityPanelOpen();
+      }
       // Per-capability tool selection now derives from the user's saved
       // settings (/settings#tools) intersected with the capability's
       // allow-list.
-      const baseline = userEnabledTools === null ? cap.allowedTools : userEnabledTools;
+      const baseline =
+        userEnabledTools === null ? cap.allowedTools : userEnabledTools;
       const enabledToolsForCap = baseline.filter((tool) =>
         cap.allowedTools.includes(tool as ToolName),
       );
@@ -1416,8 +1747,17 @@ export default function ChatWorkspace() {
       // with `""` — a no-op for this guard.
       if (cap.value) setCreateTarget(null);
     },
-    [capabilities, setCapability, setTools, setCreateTarget, userEnabledTools],
+    [
+      capabilities,
+      capabilityNeedsConfig,
+      ensureActivityPanelOpen,
+      setCapability,
+      setTools,
+      setCreateTarget,
+      userEnabledTools,
+    ],
   );
+
   /* Composer setup requested by the URL that opened this page. Runs once:
      from here on the composer is the user's to change. */
   /* eslint-disable react-hooks/set-state-in-effect -- Consume an external navigation/restoration command through the cancellable imperative controller. Running this transaction during render would repeat I/O or mutate another store. */
@@ -1429,7 +1769,9 @@ export default function ChatWorkspace() {
     if (intent.capability !== null && isCapabilityCatalogLoading) return;
     launchIntentAppliedRef.current = true;
     if (intent.capability !== null) handleSelectCapability(intent.capability);
-    const researchMode = new URLSearchParams(window.location.search).get("research_mode");
+    const researchMode = new URLSearchParams(window.location.search).get(
+      "research_mode",
+    );
     if (
       intent.capability === "deep_research" &&
       (researchMode === "comparison" ||
@@ -1440,7 +1782,9 @@ export default function ChatWorkspace() {
       setCapabilityConfigConfirmed(true);
     }
     if (intent.capability === null && intent.tools.length) {
-      const valid = intent.tools.filter((t): t is ToolName => ALL_TOOLS.some((d) => d.name === t));
+      const valid = intent.tools.filter((t): t is ToolName =>
+        ALL_TOOLS.some((d) => d.name === t),
+      );
       if (valid.length) setTools(Array.from(new Set(valid)));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1475,9 +1819,13 @@ export default function ChatWorkspace() {
   useEffect(() => {
     if (userEnabledTools === null) return;
     const allowed = new Set(activeCap.allowedTools);
-    const next = userEnabledTools.filter((tool) => allowed.has(tool as ToolName));
+    const next = userEnabledTools.filter((tool) =>
+      allowed.has(tool as ToolName),
+    );
     const current = state.enabledTools;
-    const same = current.length === next.length && current.every((tool, idx) => tool === next[idx]);
+    const same =
+      current.length === next.length &&
+      current.every((tool, idx) => tool === next[idx]);
     if (!same) setTools(next);
   }, [activeCap.allowedTools, setTools, state.enabledTools, userEnabledTools]);
 
@@ -1540,10 +1888,65 @@ export default function ChatWorkspace() {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
   }, []);
 
+  // Answers attached from an inline card. Sent messages win until the learner
+  // attaches a fresher answer to the next draft.
+  const inlineAnswers = useMemo(() => {
+    const attached = new Map<string, InlineAnswer>();
+    for (const message of state.messages) {
+      for (const attachment of message.attachments ?? []) {
+        const payload = readAnswerAttachment(attachment);
+        if (!payload) continue;
+        attached.set(
+          inlineAnswerKey(payload.question_id, payload.source_message_id),
+          {
+            ...payload,
+            messageId: message.id,
+          },
+        );
+      }
+    }
+    for (const attachment of attachments) {
+      const payload = readAnswerAttachment(attachment);
+      if (!payload) continue;
+      attached.set(
+        inlineAnswerKey(payload.question_id, payload.source_message_id),
+        {
+          ...payload,
+          messageId: undefined,
+        },
+      );
+    }
+    return attached;
+  }, [state.messages, attachments]);
+
+  const attachInlineAnswer = useCallback((payload: AnswerAttachmentPayload) => {
+    setAttachments((prev) => {
+      const key = inlineAnswerKey(
+        payload.question_id,
+        payload.source_message_id,
+      );
+      const kept = prev.filter((attachment) => {
+        const existing = readAnswerAttachment(attachment);
+        return (
+          !existing ||
+          inlineAnswerKey(existing.question_id, existing.source_message_id) !==
+            key
+        );
+      });
+      return [...kept, answerAttachment(payload)];
+    });
+  }, []);
+
+  const inlineAnswersValue = useMemo(
+    () => ({ attached: inlineAnswers, attach: attachInlineAnswer }),
+    [inlineAnswers, attachInlineAnswer],
+  );
+
   const handlePreviewPendingAttachment = useCallback(
     (index: number) => {
       const a = attachments[index];
       if (!a) return;
+      setPreviewDrawerOpened(true);
       setPreviewSource({
         filename: a.filename,
         mimeType: a.mimeType,
@@ -1612,7 +2015,10 @@ export default function ChatWorkspace() {
           canConfirm
           onConfirm={handleConfirmCapabilityConfig}
         >
-          <VisualizeConfigPanel value={visualizeConfig} onChange={handleChangeVisualizeConfig} />
+          <VisualizeConfigPanel
+            value={visualizeConfig}
+            onChange={handleChangeVisualizeConfig}
+          />
         </CapabilityConfigCard>
       );
     }
@@ -1666,7 +2072,8 @@ export default function ChatWorkspace() {
   // Cmd/ctrl/shift + click keep their standard meaning (open in browser).
   const handleMessagesClick = useCallback((event: React.MouseEvent) => {
     if (event.defaultPrevented) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
     if (event.button !== 0) return;
     const target = event.target as HTMLElement | null;
     if (!target) return;
@@ -1682,7 +2089,12 @@ export default function ChatWorkspace() {
   const handleMessagesSelection = useCallback(() => {
     const container = messagesContainerRef.current;
     const selection = window.getSelection();
-    if (!container || !selection || selection.isCollapsed || !selection.rangeCount) {
+    if (
+      !container ||
+      !selection ||
+      selection.isCollapsed ||
+      !selection.rangeCount
+    ) {
       setSelectedPassage(null);
       return;
     }
@@ -1699,12 +2111,19 @@ export default function ChatWorkspace() {
           "[data-chat-message-id]",
         ),
       );
-    if (text.length < 2 || !inMessage(selection.anchorNode) || !inMessage(selection.focusNode)) {
+    if (
+      text.length < 2 ||
+      !inMessage(selection.anchorNode) ||
+      !inMessage(selection.focusNode)
+    ) {
       setSelectedPassage(null);
       return;
     }
     const rects = range.getClientRects();
-    const rect = rects.length > 0 ? rects[rects.length - 1] : range.getBoundingClientRect();
+    const rect =
+      rects.length > 0
+        ? rects[rects.length - 1]
+        : range.getBoundingClientRect();
     // The selection may span messages; the anchor is where the learner
     // started, so that is the message the follow-up is filed under.
     const anchorElement =
@@ -1712,7 +2131,9 @@ export default function ChatWorkspace() {
         ? selection.anchorNode
         : selection.anchorNode?.parentElement;
     const rawMessageId =
-      anchorElement?.closest("[data-chat-message-id]")?.getAttribute("data-chat-message-id") ?? "";
+      anchorElement
+        ?.closest("[data-chat-message-id]")
+        ?.getAttribute("data-chat-message-id") ?? "";
     const messageId = /^-?\d+$/.test(rawMessageId)
       ? Number(rawMessageId) > 0
         ? Number(rawMessageId)
@@ -1720,7 +2141,12 @@ export default function ChatWorkspace() {
       : rawMessageId || null;
     setSelectedPassage({
       text,
-      anchor: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom },
+      anchor: {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+      },
       messageId,
     });
   }, [messagesContainerRef]);
@@ -1749,7 +2175,9 @@ export default function ChatWorkspace() {
 
   // "Add to chat": the passage rides the next message as a quote.
   const addSelectedPassageToChat = useCallback(() => {
-    const quote = selectedPassage ? quoteAttachment(selectedPassage.text) : null;
+    const quote = selectedPassage
+      ? quoteAttachment(selectedPassage.text)
+      : null;
     if (quote) {
       setAttachments((prev) =>
         prev.some((item) => isQuoteAttachment(item) && item.text === quote.text)
@@ -1844,34 +2272,51 @@ export default function ChatWorkspace() {
 
   // Connected subagents are stored as ``type: subagent`` KBs. Derive the
   // selected one before the send callback so the callback can depend on the
-  // current selection instead of capturing an undeclared-later value.
-  const agentNameSet = useMemo(
-    () =>
-      new Set(
-        knowledgeBases
-          .filter((kb) => kb.metadata?.type === "subagent" && kb.metadata?.agent_kind !== "partner")
-          .map((kb) => kb.name),
-      ),
+  // current selection instead of capturing an undeclared-later value. The
+  // selection holds each agent's KB ref (``account:kb:<name>`` inside a
+  // workspace); the composer shows its name.
+  const agents = useMemo(
+    () => connectedAgents(knowledgeBases),
     [knowledgeBases],
   );
+  const agentRefSet = useMemo(
+    () => new Set(agents.map((agent) => agent.ref)),
+    [agents],
+  );
   const selectedAgent = useMemo(
-    () => state.knowledgeBases.find((name) => agentNameSet.has(name)) ?? null,
-    [state.knowledgeBases, agentNameSet],
+    () =>
+      agents.find((agent) => state.knowledgeBases.includes(agent.ref))?.name ??
+      null,
+    [state.knowledgeBases, agents],
   );
   // How many times DeepTutor may consult the selected agent this turn. Seeded
   // from the configured default; the composer's stepper overrides it per turn.
   const [subagentBudget, setSubagentBudget] = useState<number | null>(null);
-  const [selectedPartner, setSelectedPartner] = useState<string | null>(null);
-  const [selectedPartnerGroup, setSelectedPartnerGroup] = useState<string | null>(null);
+  const {
+    selectedPartner,
+    selectedPartnerGroup,
+    setChoice: setPartnerChoice,
+  } = useChatPartnerChoice(state, resourceReuse.policy);
   // Who answers instead of DeepTutor. The conversation holds it, so a
   // hand-over lasts until the learner takes it back, survives the draft
   // becoming a session, and never follows them to another chat.
-  const answerBy = state.answerBy;
-  const canUseStudioSources = Boolean(sourcePrincipal) &&
-    ["", "chat"].includes(activeCap.value || "") && !selectedPartner && !selectedPartnerGroup && !answerBy;
-  const sendPolicyRef = useRef({ canUseStudioSources, isStreaming: state.isStreaming });
+  const answerBy =
+    selectedPartner || selectedPartnerGroup ? null : state.answerBy;
+  const canUseStudioSources =
+    Boolean(sourcePrincipal) &&
+    ["", "chat"].includes(activeCap.value || "") &&
+    !selectedPartner &&
+    !selectedPartnerGroup &&
+    !answerBy;
+  const sendPolicyRef = useRef({
+    canUseStudioSources,
+    isStreaming: state.isStreaming,
+  });
   useLayoutEffect(() => {
-    sendPolicyRef.current = { canUseStudioSources, isStreaming: state.isStreaming };
+    sendPolicyRef.current = {
+      canUseStudioSources,
+      isStreaming: state.isStreaming,
+    };
   }, [canUseStudioSources, state.isStreaming]);
 
   useEffect(() => {
@@ -1888,12 +2333,17 @@ export default function ChatWorkspace() {
     sessionKey: string;
     parentMessageId: number | null;
   } | null>(null);
-  const retrying = retryingTurn?.sessionKey === state.sessionKey ? retryingTurn : null;
+  const retrying =
+    retryingTurn?.sessionKey === state.sessionKey ? retryingTurn : null;
   const handleRetryTurn = useCallback(
     (user: {
       content: string;
       parentMessageId?: number | null;
-      attachments?: { type?: string; base64?: string; extracted_text?: string }[];
+      attachments?: {
+        type?: string;
+        base64?: string;
+        extracted_text?: string;
+      }[];
       requestSnapshot?: MessageRequestSnapshot;
     }) => {
       setRetryingTurn({
@@ -1905,13 +2355,18 @@ export default function ChatWorkspace() {
         .filter(isQuoteAttachment)
         .map((item) => quoteAttachment(quoteText(item)))
         .filter((item): item is QuotePendingAttachment => item !== null);
-      setAttachments((prev) => [...prev.filter((item) => !isQuoteAttachment(item)), ...quotes]);
-      setSelectedStudioReferences((user.requestSnapshot?.studioReferences ?? []).map(ref => ({
-        ref,
-        title: `${t("Revision {{number}}", { number: ref.revision })} · ${ref.id.slice(0, 8)}`,
-        description: "",
-        href: studioReferenceHref(ref),
-      })));
+      setAttachments((prev) => [
+        ...prev.filter((item) => !isQuoteAttachment(item)),
+        ...quotes,
+      ]);
+      setSelectedStudioReferences(
+        (user.requestSnapshot?.studioReferences ?? []).map((ref) => ({
+          ref,
+          title: `${t("Revision {{number}}", { number: ref.revision })} · ${ref.id.slice(0, 8)}`,
+          description: "",
+          href: studioReferenceHref(ref),
+        })),
+      );
       prefillInputRef.current?.(user.content);
       focusComposerRef.current?.();
     },
@@ -1921,16 +2376,23 @@ export default function ChatWorkspace() {
   const handleSend = useCallback(
     async (content: string) => {
       const binding = scopedSendRef.current;
-      const current = () => binding?.key === studioDraftKey && scopedSendRef.current === binding &&
-        recoveryPrincipal() === sourcePrincipal && activeWorkspaceId() === (requestedWorkspaceId || "");
+      const current = () =>
+        binding?.key === studioDraftKey &&
+        scopedSendRef.current === binding &&
+        recoveryPrincipal() === sourcePrincipal &&
+        activeWorkspaceId() === (requestedWorkspaceId || "");
       const restoreDraft = (draft: string) => {
         if (current()) prefillInputRef.current?.(draft);
       };
       const intendedSources = selectedStudioReferences.length > 0;
       const sourceAllowed = () => {
         if (!current()) return false;
-        if (!intendedSources || sendPolicyRef.current.canUseStudioSources) return true;
-        notify(t("Research sources are available when DeepTutor answers in Chat."), { tone: "error" });
+        if (!intendedSources || sendPolicyRef.current.canUseStudioSources)
+          return true;
+        notify(
+          t("Research sources are available when DeepTutor answers in Chat."),
+          { tone: "error" },
+        );
         restoreDraft(content);
         return false;
       };
@@ -1945,9 +2407,21 @@ export default function ChatWorkspace() {
           content,
           restoreDraft,
           current,
-        )) || !sourceAllowed()
+        )) ||
+        !sourceAllowed()
       )
         return;
+      if (!state.sessionId && !state.knowledgeBasesInitialized) {
+        prefillInputRef.current?.(content);
+        if (knowledgeBasesFailed) void refreshKnowledgeBases();
+        notify(
+          t(
+            knowledgeBasesFailed ? "guidedLearning.loadKbFailed" : "Loading...",
+          ),
+          { tone: "error" },
+        );
+        return;
+      }
       // A turn paused on a question: what the user typed is their answer, not
       // a new message. Routing it here means the card is one way to answer,
       // not the only one — and a card that never rendered no longer strands
@@ -1955,9 +2429,10 @@ export default function ChatWorkspace() {
       if (awaitingUserReplyRef.current) {
         if (!content.trim()) return;
         try {
-          if (!current() || await submitUserReply({ text: content })) return;
+          if (!current() || (await submitUserReply({ text: content }))) return;
         } catch {
-          if (current()) notify(t(COMMAND_CONFIRMATION_FAILED), { tone: "error" });
+          if (current())
+            notify(t(COMMAND_CONFIRMATION_FAILED), { tone: "error" });
           restoreDraft(content);
           return;
         }
@@ -2004,7 +2479,9 @@ export default function ChatWorkspace() {
         !selectedMemoryFiles.length
       ) {
         setQuizValidationErrors([
-          t("Please provide a topic, for example: generate questions about limits."),
+          t(
+            "Please provide a topic, for example: generate questions about limits.",
+          ),
         ]);
         ensureActivityPanelOpen();
         return;
@@ -2016,7 +2493,9 @@ export default function ChatWorkspace() {
       if (isQuizMode) {
         config = buildQuizWSConfig(quizConfig);
         if (quizConfig.mode === "mimic" && quizPdf) {
-          const b64 = extractBase64FromDataUrl(await readFileAsDataUrl(quizPdf));
+          const b64 = extractBase64FromDataUrl(
+            await readFileAsDataUrl(quizPdf),
+          );
           extraAttachments = [
             ...extraAttachments,
             {
@@ -2038,15 +2517,24 @@ export default function ChatWorkspace() {
       if (selectedAgent && subagentBudget) {
         config = { ...(config ?? {}), subagent_consult_budget: subagentBudget };
       }
-      if (selectedPartner) config = { ...(config ?? {}), consult_partner_id: selectedPartner };
+      if (selectedPartner)
+        config = {
+          ...(config ?? {}),
+          consult_partner_id: selectedPartner,
+          answer_by: "",
+        };
       if (selectedPartnerGroup)
-        config = { ...(config ?? {}), partner_discussion_group_id: selectedPartnerGroup };
+        config = {
+          ...(config ?? {}),
+          partner_discussion_group_id: selectedPartnerGroup,
+          answer_by: "",
+        };
       config = {
         ...(config ?? {}),
         _resource_reuse: resourceReuse.policy,
         _persistent_knowledge_bases: retainedKnowledgeBases(
           state.knowledgeBases,
-          agentNameSet,
+          agentRefSet,
           resourceReuse.policy,
         ),
       };
@@ -2084,11 +2572,15 @@ export default function ChatWorkspace() {
         {
           bookReferences: bookReferencesPayload,
           readingReferences: readingReferencesPayload,
-          studioReferences: selectedStudioReferences.map(entry => entry.ref),
-          ...(["deep_solve", "deep_question"].includes(state.activeCapability || "")
+          studioReferences: selectedStudioReferences.map((entry) => entry.ref),
+          ...(["deep_solve", "deep_question"].includes(
+            state.activeCapability || "",
+          )
             ? { capability: state.activeCapability || "chat" }
             : {}),
-          ...(retrying && !isStreaming ? { parentMessageId: retrying.parentMessageId } : {}),
+          ...(retrying && !isStreaming
+            ? { parentMessageId: retrying.parentMessageId }
+            : {}),
         },
         questionNotebookReferencesPayload,
         undefined,
@@ -2118,12 +2610,15 @@ export default function ChatWorkspace() {
       } else {
         if (intendedSources) {
           try {
-            if (!await sendMessage(...send)) {
+            if (!(await sendMessage(...send))) {
               restoreDraft(content);
               return;
             }
           } catch {
-            if (current()) notify(t("Could not send this message. Please try again."), { tone: "error" });
+            if (current())
+              notify(t("Could not send this message. Please try again."), {
+                tone: "error",
+              });
             restoreDraft(content);
             return;
           }
@@ -2133,26 +2628,47 @@ export default function ChatWorkspace() {
         }
         setRetryingTurn(null);
       }
-      if (["deep_solve", "deep_question"].includes(state.activeCapability || ""))
+      if (
+        ["deep_solve", "deep_question"].includes(state.activeCapability || "")
+      )
         setCapability(null);
-      setKBs(retainedKnowledgeBases(state.knowledgeBases, agentNameSet, resourceReuse.policy));
+      setKBs(
+        retainedKnowledgeBases(
+          state.knowledgeBases,
+          agentRefSet,
+          resourceReuse.policy,
+        ),
+      );
       if (!resourceReuse.policy.persona) setPersonaSelection("");
       setResourceSelection({
-        skills: resourceReuse.policy.skills ? state.resourceSelection.skills : [],
+        skills: resourceReuse.policy.skills
+          ? state.resourceSelection.skills
+          : [],
         mcp: resourceReuse.policy.mcp ? state.resourceSelection.mcp : [],
       });
       shouldAutoScrollRef.current = true;
-      if (!resourceReuse.policy.partner) setSelectedPartner(null);
-      if (!resourceReuse.policy.partner_group) setSelectedPartnerGroup(null);
+      if (
+        (selectedPartner && !resourceReuse.policy.partner) ||
+        (selectedPartnerGroup && !resourceReuse.policy.partner_group)
+      )
+        setPartnerChoice(null);
       // A quote belongs to the message it was sent with, whatever the policy.
       setAttachments((prev) =>
-        resourceReuse.policy.attachments ? prev.filter((a) => !isQuoteAttachment(a)) : [],
+        resourceReuse.policy.attachments
+          ? prev.filter((a) => !isQuoteAttachment(a))
+          : [],
       );
       if (!resourceReuse.policy.books) setSelectedBookReferences([]);
       if (!resourceReuse.policy.reading) setSelectedReadingReferences([]);
       if (intendedSources) {
-        const sentKeys = new Set(selectedStudioReferences.map(item => studioReferenceKey(item.ref)));
-        setSelectedStudioReferences(previous => previous.filter(item => !sentKeys.has(studioReferenceKey(item.ref))));
+        const sentKeys = new Set(
+          selectedStudioReferences.map((item) => studioReferenceKey(item.ref)),
+        );
+        setSelectedStudioReferences((previous) =>
+          previous.filter(
+            (item) => !sentKeys.has(studioReferenceKey(item.ref)),
+          ),
+        );
       }
       if (!resourceReuse.policy.notebooks) setSelectedNotebookRecords([]);
       if (!resourceReuse.policy.chat_history) setSelectedHistorySessions([]);
@@ -2168,7 +2684,7 @@ export default function ChatWorkspace() {
       resourceReuse,
       state.knowledgeBases,
       state.resourceSelection,
-      agentNameSet,
+      agentRefSet,
       setKBs,
       setPersonaSelection,
       setResourceSelection,
@@ -2205,9 +2721,13 @@ export default function ChatWorkspace() {
       retrying,
       shouldAutoScrollRef,
       state.sessionKey,
+      state.knowledgeBasesInitialized,
+      knowledgeBasesFailed,
+      refreshKnowledgeBases,
       subagentBudget,
       selectedPartnerGroup,
       selectedPartner,
+      setPartnerChoice,
       submitUserReply,
       t,
       visualizeConfig,
@@ -2228,14 +2748,15 @@ export default function ChatWorkspace() {
         }),
         confirmed_outline: outline,
       };
-      const requestSnapshotOverride: MessageRequestSnapshot | undefined = originalSnapshot
-        ? {
-            ...originalSnapshot,
-            content: _topic,
-            capability: "deep_research",
-            config,
-          }
-        : undefined;
+      const requestSnapshotOverride: MessageRequestSnapshot | undefined =
+        originalSnapshot
+          ? {
+              ...originalSnapshot,
+              content: _topic,
+              capability: "deep_research",
+              config,
+            }
+          : undefined;
       sendMessage(
         _topic,
         originalSnapshot?.attachments ?? [],
@@ -2299,9 +2820,16 @@ export default function ChatWorkspace() {
   const skipMasteryQuestion = useCallback(
     (questionId: string) => {
       if (!questionId || state.isStreaming) return false;
-      sendMessage(t("Let's skip this question."), undefined, undefined, undefined, undefined, {
-        masterySkip: { question_id: questionId },
-      });
+      sendMessage(
+        t("Let's skip this question."),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          masterySkip: { question_id: questionId },
+        },
+      );
       shouldAutoScrollRef.current = true;
       return true;
     },
@@ -2320,7 +2848,9 @@ export default function ChatWorkspace() {
     (name: string) => {
       const current = state.knowledgeBases;
       const providerOf = (kbName: string) => {
-        const kb = knowledgeBases.find((item) => knowledgeBaseRef(item) === kbName);
+        const kb = knowledgeBases.find(
+          (item) => knowledgeBaseRef(item) === kbName,
+        );
         return kb?.metadata?.rag_provider || kb?.statistics?.rag_provider || "";
       };
       const selectingOss = providerOf(name) === "pageindex-oss";
@@ -2345,58 +2875,55 @@ export default function ChatWorkspace() {
     [knowledgeBases],
   );
   const agentOptions = useMemo(
-    () =>
-      knowledgeBases
-        .filter((kb) => kb.metadata?.type === "subagent" && kb.metadata?.agent_kind !== "partner")
-        .map((kb) => ({ name: kb.name, kind: kb.metadata?.agent_kind })),
-    [knowledgeBases],
+    () => agents.map(({ name, kind }) => ({ name, kind })),
+    [agents],
   );
   const selectedKbOnly = useMemo(
-    () => state.knowledgeBases.filter((n) => !agentNameSet.has(n)),
-    [state.knowledgeBases, agentNameSet],
+    () => state.knowledgeBases.filter((n) => !agentRefSet.has(n)),
+    [state.knowledgeBases, agentRefSet],
   );
   const handleSelectAgent = useCallback(
     (name: string | null) => {
       // Single-select: clear any selected agent, then set the new one (if any).
-      const withoutAgents = state.knowledgeBases.filter((n) => !agentNameSet.has(n));
-      setKBs(name ? [...withoutAgents, name] : withoutAgents);
+      const withoutAgents = state.knowledgeBases.filter(
+        (n) => !agentRefSet.has(n),
+      );
+      const ref = agents.find((agent) => agent.name === name)?.ref ?? name;
+      setKBs(ref ? [...withoutAgents, ref] : withoutAgents);
     },
-    [setKBs, state.knowledgeBases, agentNameSet],
+    [setKBs, state.knowledgeBases, agentRefSet, agents],
   );
   // Asking someone and handing the turn to someone exclude each other, and
   // so do the three ways of asking: one helper per turn.
   const handleSelectPartnerGroup = useCallback(
     (id: string | null) => {
-      setSelectedPartnerGroup(id);
+      setPartnerChoice(id ? `group:${id}` : null);
       if (id) {
-        setSelectedPartner(null);
         handleSelectAgent(null);
         setAnswerBy(null);
       }
     },
-    [handleSelectAgent, setAnswerBy],
+    [handleSelectAgent, setAnswerBy, setPartnerChoice],
   );
   const handleSelectPartner = useCallback(
     (id: string | null) => {
-      setSelectedPartner(id);
+      setPartnerChoice(id ? `partner:${id}` : null);
       if (id) {
-        setSelectedPartnerGroup(null);
         handleSelectAgent(null);
         setAnswerBy(null);
       }
     },
-    [handleSelectAgent, setAnswerBy],
+    [handleSelectAgent, setAnswerBy, setPartnerChoice],
   );
   const handleAnswerBy = useCallback(
     (value: string | null) => {
       setAnswerBy(value);
       if (value) {
-        setSelectedPartner(null);
-        setSelectedPartnerGroup(null);
+        setPartnerChoice(null);
         handleSelectAgent(null);
       }
     },
-    [handleSelectAgent, setAnswerBy],
+    [handleSelectAgent, setAnswerBy, setPartnerChoice],
   );
 
   // Honor `?agent=<name>` once its connection KB has loaded: preselect it so a
@@ -2404,10 +2931,10 @@ export default function ChatWorkspace() {
   useEffect(() => {
     if (agentPreselectDoneRef.current) return;
     const name = pendingAgentRef.current;
-    if (!name || !agentNameSet.has(name)) return;
+    if (!name || !agents.some((agent) => agent.name === name)) return;
     agentPreselectDoneRef.current = true;
     handleSelectAgent(name);
-  }, [agentNameSet, handleSelectAgent]);
+  }, [agents, handleSelectAgent]);
   const handleSelectNotebookPicker = useCallback(() => {
     setShowNotebookPicker(true);
   }, []);
@@ -2434,16 +2961,24 @@ export default function ChatWorkspace() {
     setShowMemoryPicker(true);
   }, []);
   const handleRemoveHistory = useCallback((sessionId: string) => {
-    setSelectedHistorySessions((prev) => prev.filter((item) => item.sessionId !== sessionId));
+    setSelectedHistorySessions((prev) =>
+      prev.filter((item) => item.sessionId !== sessionId),
+    );
   }, []);
   const handleRemoveAgent = useCallback((sessionId: string) => {
-    setSelectedAgentSessions((prev) => prev.filter((item) => item.sessionId !== sessionId));
+    setSelectedAgentSessions((prev) =>
+      prev.filter((item) => item.sessionId !== sessionId),
+    );
   }, []);
   const handleRemoveNotebook = useCallback((notebookId: string) => {
-    setSelectedNotebookRecords((prev) => prev.filter((record) => record.notebookId !== notebookId));
+    setSelectedNotebookRecords((prev) =>
+      prev.filter((record) => record.notebookId !== notebookId),
+    );
   }, []);
   const handleRemoveBookReference = useCallback((bookId: string) => {
-    setSelectedBookReferences((prev) => prev.filter((record) => record.bookId !== bookId));
+    setSelectedBookReferences((prev) =>
+      prev.filter((record) => record.bookId !== bookId),
+    );
   }, []);
   const handleRemoveReadingReference = useCallback((materialId: string) => {
     setSelectedReadingReferences((previous) =>
@@ -2451,7 +2986,9 @@ export default function ChatWorkspace() {
     );
   }, []);
   const handleRemoveQuestion = useCallback((entryId: number) => {
-    setSelectedQuestionEntries((prev) => prev.filter((entry) => entry.id !== entryId));
+    setSelectedQuestionEntries((prev) =>
+      prev.filter((entry) => entry.id !== entryId),
+    );
   }, []);
   const handleClearPersona = useCallback(() => {
     setPersonaSelection("");
@@ -2459,7 +2996,9 @@ export default function ChatWorkspace() {
 
   const handleToggleMemoryFile = useCallback((file: SpaceMemoryFile) => {
     setSelectedMemoryFiles((prev) =>
-      prev.includes(file) ? prev.filter((item) => item !== file) : [...prev, file],
+      prev.includes(file)
+        ? prev.filter((item) => item !== file)
+        : [...prev, file],
     );
   }, []);
 
@@ -2475,36 +3014,54 @@ export default function ChatWorkspace() {
     setShowReadingPicker(false);
     setSpaceMenuOpen(true);
   }, []);
-  const handleApplyBookReferences = useCallback((references: SelectedBookReference[]) => {
-    setSelectedBookReferences(references);
-  }, []);
-  const handleApplyReadingReferences = useCallback((references: SelectedReadingReference[]) => {
-    setSelectedReadingReferences(references);
-  }, []);
-  const handleApplyNotebookRecords = useCallback((records: SelectedRecord[]) => {
-    setSelectedNotebookRecords(records);
-  }, []);
+  const handleApplyBookReferences = useCallback(
+    (references: SelectedBookReference[]) => {
+      setSelectedBookReferences(references);
+    },
+    [],
+  );
+  const handleApplyReadingReferences = useCallback(
+    (references: SelectedReadingReference[]) => {
+      setSelectedReadingReferences(references);
+    },
+    [],
+  );
+  const handleApplyNotebookRecords = useCallback(
+    (records: SelectedRecord[]) => {
+      setSelectedNotebookRecords(records);
+    },
+    [],
+  );
   const handleCloseHistoryPicker = useCallback(() => {
     setShowHistoryPicker(false);
     setSpaceMenuOpen(true);
   }, []);
-  const handleApplyHistorySessions = useCallback((sessions: SelectedHistorySession[]) => {
-    setSelectedHistorySessions(sessions);
-  }, []);
+  const handleApplyHistorySessions = useCallback(
+    (sessions: SelectedHistorySession[]) => {
+      setSelectedHistorySessions(sessions);
+    },
+    [],
+  );
   const handleCloseAgentsPicker = useCallback(() => {
     setShowAgentsPicker(false);
     setSpaceMenuOpen(true);
   }, []);
-  const handleApplyAgentSessions = useCallback((sessions: SelectedHistorySession[]) => {
-    setSelectedAgentSessions(sessions);
-  }, []);
+  const handleApplyAgentSessions = useCallback(
+    (sessions: SelectedHistorySession[]) => {
+      setSelectedAgentSessions(sessions);
+    },
+    [],
+  );
   const handleCloseQuestionBankPicker = useCallback(() => {
     setShowQuestionBankPicker(false);
     setSpaceMenuOpen(true);
   }, []);
-  const handleApplyQuestionEntries = useCallback((entries: SelectedQuestionEntry[]) => {
-    setSelectedQuestionEntries(entries);
-  }, []);
+  const handleApplyQuestionEntries = useCallback(
+    (entries: SelectedQuestionEntry[]) => {
+      setSelectedQuestionEntries(entries);
+    },
+    [],
+  );
   const handleCloseMemoryPicker = useCallback(() => {
     setShowMemoryPicker(false);
     setSpaceMenuOpen(true);
@@ -2532,7 +3089,10 @@ export default function ChatWorkspace() {
         <GeogebraTabProvider>
           <QuizFollowupBridge viewerPanelRef={viewerPanelRef} />
           <GeogebraTabBridge viewerPanelRef={viewerPanelRef} />
-          <SubagentTabWatcher messages={state.messages} viewerPanelRef={viewerPanelRef} />
+          <SubagentTabWatcher
+            messages={state.messages}
+            viewerPanelRef={viewerPanelRef}
+          />
           <StudyWorkspaceShell className="relative h-full overflow-hidden">
             <div
               // When the preview drawer is open AND the viewport is wide enough,
@@ -2569,7 +3129,9 @@ export default function ChatWorkspace() {
                         sessionId={state.sessionId}
                         title={displaySessionTitle}
                         placeholder={!canRenameSession}
-                        onRename={canRenameSession ? startSessionTitleEdit : undefined}
+                        onRename={
+                          canRenameSession ? startSessionTitleEdit : undefined
+                        }
                         onNewChat={startNewChat}
                       />
                     )
@@ -2579,7 +3141,9 @@ export default function ChatWorkspace() {
                         <input
                           ref={titleInputRef}
                           value={sessionTitleDraft}
-                          onChange={(event) => setSessionTitleDraft(event.target.value)}
+                          onChange={(event) =>
+                            setSessionTitleDraft(event.target.value)
+                          }
                           onBlur={() => void commitSessionTitleEdit()}
                           onKeyDown={handleSessionTitleKeyDown}
                           disabled={sessionTitleSaving}
@@ -2603,7 +3167,9 @@ export default function ChatWorkspace() {
                             disabled={!canRenameSession}
                             className="dt-chat-title inline-flex min-w-0 max-w-full items-center gap-2 rounded-xl px-2 py-1 text-left font-serif text-[17px] font-semibold tracking-[-0.01em] text-[var(--foreground)] transition hover:bg-[var(--muted)]/55 disabled:cursor-default disabled:hover:bg-transparent"
                           >
-                            <span className="truncate">{displaySessionTitle}</span>
+                            <span className="truncate">
+                              {displaySessionTitle}
+                            </span>
                             {canRenameSession ? (
                               <PenLine className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)] opacity-0 transition-opacity group-hover/title:opacity-100" />
                             ) : null}
@@ -2639,10 +3205,19 @@ export default function ChatWorkspace() {
                     </span>
                   ) : null}
                 </PageBarSlot>
-                <PageBarSlot name="actions" className="flex shrink-0 items-center gap-0.5">
-                  <PageCustomizeButton page="chat" capabilities={visibleCapabilities} compact />
+                <PageBarSlot
+                  name="actions"
+                  className="flex shrink-0 items-center gap-0.5"
+                >
+                  <PageCustomizeButton
+                    page="chat"
+                    capabilities={visibleCapabilities}
+                    compact
+                  />
                   <HeaderActionButton
-                    onClick={() => viewerPanelRef.current?.openMarkdownNoteTab()}
+                    onClick={() =>
+                      viewerPanelRef.current?.openMarkdownNoteTab()
+                    }
                     icon={NotebookPen}
                     label={t("Markdown note")}
                     title={t("Write Markdown in chat")}
@@ -2672,9 +3247,7 @@ export default function ChatWorkspace() {
                   />
                 </PageBarSlot>
               </div>
-              <div
-                className="flex w-full flex-1 min-h-0 flex-col"
-              >
+              <div className="flex w-full flex-1 min-h-0 flex-col">
                 {sessionLoading || sessionLoadFailed ? (
                   <div className="flex w-full flex-1 min-h-0 justify-center px-6">
                     <div className="h-full w-full max-w-[960px]">
@@ -2749,68 +3322,85 @@ export default function ChatWorkspace() {
                         data-chat-column="true"
                         className="mx-auto w-full max-w-[960px] space-y-9 px-6"
                       >
-                        <ChatMessageList
-                          messages={state.messages}
-                          isStreaming={state.isStreaming}
-                          sessionId={state.sessionId}
-                          language={state.language}
-                          onCopyAssistantMessage={copyAssistantMessage}
-                          onRegenerateMessage={handleRegenerateMessage}
-                          canResendLastTurn={state.lastTurnFailed}
-                          onResendLastTurn={handleResendMessage}
-                          onRetryTurn={handleRetryTurn}
-                          onConfirmOutline={handleConfirmOutline}
-                          onPreviewAttachment={handlePreviewMessageAttachment}
-                          onOpenConsultation={(events) => {
-                            const meta = events[0]?.metadata ?? {};
-                            const key = String(meta.turn_id || meta.call_id || meta.trace_id || "");
-                            if (key)
-                              viewerPanelRef.current?.openSubagentTab(
-                                key,
-                                String(meta.subagent_name || t("Subagent")),
-                                events,
-                                true,
+                        <InlineAnswersProvider value={inlineAnswersValue}>
+                          <ChatMessageList
+                            messages={state.messages}
+                            isStreaming={state.isStreaming}
+                            sessionId={state.sessionId}
+                            language={state.language}
+                            onCopyAssistantMessage={copyAssistantMessage}
+                            onRegenerateMessage={handleRegenerateMessage}
+                            canResendLastTurn={state.lastTurnFailed}
+                            onResendLastTurn={handleResendMessage}
+                            onRetryTurn={handleRetryTurn}
+                            onConfirmOutline={handleConfirmOutline}
+                            onPreviewAttachment={handlePreviewMessageAttachment}
+                            onOpenConsultation={(events) => {
+                              const meta = events[0]?.metadata ?? {};
+                              const key = String(
+                                meta.turn_id ||
+                                  meta.call_id ||
+                                  meta.trace_id ||
+                                  "",
                               );
-                          }}
-                          onDeleteTurn={handleDeleteTurn}
-                          onDiscardFailedSubmission={discardFailedSubmission}
-                          onRetryFailedSubmission={retryFailedSubmission}
-                          selectedBranches={state.selectedBranches}
-                          onEditMessage={editMessage}
-                          onSwitchBranch={switchBranch}
-                          onSubmitUserReply={submitUserReply}
-                          onAnswerMasteryQuestion={answerMasteryQuestion}
-                          onSkipMasteryQuestion={skipMasteryQuestion}
-                          onChallengeMasteryQuestion={(questionId) =>
-                            handleSend(
-                              t(
-                                "Please review assessment {{questionId}} against its original source evidence. If it is unsupported, invalidate it and recompute learning state. Do not grant mastery merely because I challenged it.",
-                                { questionId },
-                              ),
-                            )
-                          }
-                          onLoadMessageTrace={(messageId) =>
-                            state.sessionId
-                              ? loadMessageTrace(state.sessionId, messageId)
-                              : Promise.resolve()
-                          }
-                          onReleaseMessageTrace={(messageId) => {
-                            if (state.sessionId) {
-                              releaseMessageTrace(state.sessionId, messageId);
+                              if (key)
+                                viewerPanelRef.current?.openSubagentTab(
+                                  key,
+                                  String(meta.subagent_name || t("Subagent")),
+                                  events,
+                                  true,
+                                );
+                            }}
+                            onDeleteTurn={handleDeleteTurn}
+                            onDiscardFailedSubmission={discardFailedSubmission}
+                            onRetryFailedSubmission={retryFailedSubmission}
+                            selectedBranches={state.selectedBranches}
+                            onEditMessage={editMessage}
+                            onSwitchBranch={switchBranch}
+                            onSubmitUserReply={submitUserReply}
+                            onAnswerMasteryQuestion={answerMasteryQuestion}
+                            onSkipMasteryQuestion={skipMasteryQuestion}
+                            onChallengeMasteryQuestion={(questionId) =>
+                              handleSend(
+                                t(
+                                  "Please review assessment {{questionId}} against its original source evidence. If it is unsupported, invalidate it and recompute learning state. Do not grant mastery merely because I challenged it.",
+                                  { questionId },
+                                ),
+                              )
                             }
-                          }}
-                          availableKbNames={knowledgeBasesLoaded ? availableKbNames : undefined}
-                          kbDisplayNames={knowledgeBasesLoaded ? kbDisplayNames : undefined}
-                          threadsByMessageId={threadsByMessageId}
-                          onOpenThread={openMessageThread}
-                          onDeleteThread={deleteMessageThread}
-                          onDetachThread={detachMessageThread}
+                            onLoadMessageTrace={(messageId) =>
+                              state.sessionId
+                                ? loadMessageTrace(state.sessionId, messageId)
+                                : Promise.resolve()
+                            }
+                            onReleaseMessageTrace={(messageId) => {
+                              if (state.sessionId) {
+                                releaseMessageTrace(state.sessionId, messageId);
+                              }
+                            }}
+                            availableKbNames={
+                              knowledgeBasesLoaded
+                                ? availableKbNames
+                                : undefined
+                            }
+                            kbDisplayNames={
+                              knowledgeBasesLoaded ? kbDisplayNames : undefined
+                            }
+                            threadsByMessageId={threadsByMessageId}
+                            onOpenThread={openMessageThread}
+                            onDeleteThread={deleteMessageThread}
+                            onDetachThread={detachMessageThread}
+                          />
+                        </InlineAnswersProvider>
+                        <div
+                          ref={messagesEndRef}
+                          className="h-px w-full shrink-0"
                         />
-                        <div ref={messagesEndRef} className="h-px w-full shrink-0" />
                       </div>
                     </div>
                     {selectedPassage ? (
                       <SelectionActions
+                        text={selectedPassage.text}
                         anchor={selectedPassage.anchor}
                         agents={agentOptions}
                         onAddToChat={addSelectedPassageToChat}
@@ -2843,6 +3433,17 @@ export default function ChatWorkspace() {
                         aria-hidden="true"
                       />
                       <span className="min-w-0 flex-1 text-[12px] leading-[1.5] text-[var(--foreground)]">
+                        {state.submissionNoLlmAccess
+                          ? t(
+                              "Your account doesn't have {{model}} assigned yet. Please contact your administrator to get access.",
+                              { model: t(CAPABILITY_LABEL.llm) },
+                            )
+                          : null}
+                        {state.submissionNoLlmAccess &&
+                        (state.submissionNotSaved ||
+                          state.submissionNeedsReview)
+                          ? " "
+                          : null}
                         {state.submissionNotSaved
                           ? t(
                               "This unsent message could not be saved in your browser. Copy it before leaving this page.",
@@ -2851,9 +3452,15 @@ export default function ChatWorkspace() {
                             ? t(
                                 "Message text was saved, but its attachments or settings could not be restored. Copy it and send again.",
                               )
-                            : t(
-                                "Couldn't reach the server. Please check your connection and retry.",
-                              )}
+                            : state.submissionNoLlmAccess
+                              ? null
+                              : // An admission rejection carries the server's own
+                                // reason (#2637): show it rather than claiming a
+                                // network failure the server never reported.
+                                state.submissionErrorMessage ||
+                                t(
+                                  "Couldn't reach the server. Please check your connection and retry.",
+                                )}
                       </span>
                       {!state.submissionNeedsReview ? (
                         <button
@@ -2886,11 +3493,14 @@ export default function ChatWorkspace() {
                   activeCap={activeCap}
                   knowledgeBases={kbOptions}
                   connectedAgents={agentOptions}
-                  selectedAgent={selectedPartnerGroup || selectedPartner ? null : selectedAgent}
+                  selectedAgent={
+                    selectedPartnerGroup || selectedPartner
+                      ? null
+                      : selectedAgent
+                  }
                   onSelectAgent={(name) => {
                     if (name) {
-                      setSelectedPartnerGroup(null);
-                      setSelectedPartner(null);
+                      setPartnerChoice(null);
                       setAnswerBy(null);
                     }
                     handleSelectAgent(name);
@@ -2908,7 +3518,9 @@ export default function ChatWorkspace() {
                   llmSelection={state.llmSelection}
                   llmOptionsLoading={llmOptionsLoading}
                   llmOptionsError={llmOptionsError}
-                  onRefreshLLMOptions={() => void refreshLLMOptions({ force: true })}
+                  onRefreshLLMOptions={() =>
+                    void refreshLLMOptions({ force: true })
+                  }
                   contextBudget={contextBudget}
                   selectedBookReferences={selectedBookReferences}
                   selectedReadingReferences={selectedReadingReferences}
@@ -2934,7 +3546,10 @@ export default function ChatWorkspace() {
                   taskSessionId={state.sessionId}
                   draftTaskIds={draftTaskIds}
                   onDraftTaskIdsChange={(ids) =>
-                    setDraftTaskSelections((value) => ({ ...value, [state.sessionKey]: ids }))
+                    setDraftTaskSelections((value) => ({
+                      ...value,
+                      [state.sessionKey]: ids,
+                    }))
                   }
                   onTasksLinked={ensureActivityPanelOpen}
                   onSelectNotebookPicker={handleSelectNotebookPicker}
@@ -2954,11 +3569,12 @@ export default function ChatWorkspace() {
                   replyLanguageOptions={RESPONSE_LANGUAGE_OPTIONS}
                   replyLanguageDefaultLabel={
                     RESPONSE_LANGUAGE_OPTIONS.find(
-                      (option) => option.value === readStoredResponseLanguage(),
+                      (option) => option.value === storedResponseLanguage,
                     )?.label ?? "English"
                   }
                   replyLanguageDisabled={
-                    replyLanguageSavingKey === state.sessionKey || state.isStreaming
+                    replyLanguageSavingKey === state.sessionKey ||
+                    state.isStreaming
                   }
                   onReplyLanguageChange={handleReplyLanguageChange}
                   resourceCatalog={resourceCatalog}
@@ -2975,9 +3591,18 @@ export default function ChatWorkspace() {
                   onRemoveAgent={handleRemoveAgent}
                   onRemoveBookReference={handleRemoveBookReference}
                   onRemoveReadingReference={handleRemoveReadingReference}
-                  onSelectStudioPicker={canUseStudioSources ? () => setShowStudioPicker(true) : undefined}
-                  onRemoveStudioReference={key => setSelectedStudioReferences(rows =>
-                    rows.filter(item => studioReferenceKey(item.ref) !== key))}
+                  onSelectStudioPicker={
+                    canUseStudioSources
+                      ? () => setShowStudioPicker(true)
+                      : undefined
+                  }
+                  onRemoveStudioReference={(key) =>
+                    setSelectedStudioReferences((rows) =>
+                      rows.filter(
+                        (item) => studioReferenceKey(item.ref) !== key,
+                      ),
+                    )
+                  }
                   onRemoveNotebook={handleRemoveNotebook}
                   onRemoveQuestion={handleRemoveQuestion}
                   onDragEnter={handleDragEnter}
@@ -3004,7 +3629,9 @@ export default function ChatWorkspace() {
                           {t("Retrying this turn")}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-[var(--muted-foreground)]">
-                          {t("The earlier attempt stays as a version you can switch back to.")}
+                          {t(
+                            "The earlier attempt stays as a version you can switch back to.",
+                          )}
                         </span>
                         <button
                           type="button"
@@ -3065,11 +3692,15 @@ export default function ChatWorkspace() {
                 onApply={handleApplyReadingReferences}
               />
               {showStudioPicker && canUseStudioSources && (
-                <StudioReferencePicker workspace={requestedWorkspaceId || ""} initial={selectedStudioReferences}
-                  onClose={() => setShowStudioPicker(false)} onApply={items => {
+                <StudioReferencePicker
+                  workspace={requestedWorkspaceId || ""}
+                  initial={selectedStudioReferences}
+                  onClose={() => setShowStudioPicker(false)}
+                  onApply={(items) => {
                     setSelectedStudioReferences(items);
                     setShowStudioPicker(false);
-                  }} />
+                  }}
+                />
               )}
               <HistorySessionPicker
                 open={showHistoryPicker}
@@ -3099,15 +3730,22 @@ export default function ChatWorkspace() {
                 messages={chatSaveMessages}
                 onClose={handleCloseSaveModal}
               />
-              <FilePreviewDrawer
-                open={previewSource !== null}
-                source={previewSource}
-                onClose={handleClosePreview}
-              />
+              {/* Mount off-screen once a pending file can be previewed. Keep the
+                shell mounted after first use so it can slide out on close. */}
+              {attachments.length > 0 || previewDrawerOpened ? (
+                <FilePreviewDrawer
+                  open={previewSource !== null}
+                  source={previewSource}
+                  onClose={handleClosePreview}
+                />
+              ) : null}
               <SessionViewerPanel
                 taskDraftIds={draftTaskIds}
                 onTaskDraftChange={(ids) =>
-                  setDraftTaskSelections((value) => ({ ...value, [state.sessionKey]: ids }))
+                  setDraftTaskSelections((value) => ({
+                    ...value,
+                    [state.sessionKey]: ids,
+                  }))
                 }
                 ref={viewerPanelRef}
                 open={viewerPanelOpen && previewSource === null}
@@ -3200,7 +3838,9 @@ function SubagentTabWatcher({
         const key = String(meta.turn_id || meta.call_id || meta.trace_id || "");
         if (!key) continue;
         const existing = groups.get(key);
-        const label = String(meta.subagent_name || existing?.label || "Subagent");
+        const label = String(
+          meta.subagent_name || existing?.label || "Subagent",
+        );
         if (existing) {
           existing.label = label;
           existing.events.push(ev);

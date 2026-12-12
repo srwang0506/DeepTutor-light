@@ -222,7 +222,9 @@ async def submit_quiz(store, request: QuizSubmission):
             verdict = verdicts[request.question_id]
         validate_source_scope(contract)
         receipt = {
-            "result": verdict.result,
+            # Apply the same confidence gate as the interactive judge before
+            # projecting a result into the notebook and mastery history.
+            "result": verdict.receipt()["result"],
             "feedback": verdict.feedback,
             "confidence": verdict.confidence,
             "projection_status": "complete",

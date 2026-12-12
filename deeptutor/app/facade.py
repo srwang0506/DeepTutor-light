@@ -119,7 +119,7 @@ class DeepTutorApp:
         from deeptutor.modules.catalog import contribution_owner, module_statuses
 
         owner = contribution_owner("capabilities", resolved)
-        status = next(row for row in module_statuses() if row["id"] == owner)
+        status = next(row for row in module_statuses(names=[owner]) if row["id"] == owner)
         return CapabilityAvailability(
             name=resolved,
             available=status["ready"],
@@ -157,30 +157,27 @@ class DeepTutorApp:
         await self.container.start()
         from deeptutor.services.workspace.context import (
             current_workspace_id,
-            resolve_workspace_scope,
             workspace_context,
         )
 
         workspace_id = self._turn_workspaces.get(
-            turn_id,
-            self.workspace_id if self.workspace_id is not None else current_workspace_id(),
+            turn_id, self.workspace_id if self.workspace_id is not None else current_workspace_id()
         )
-        scope = resolve_workspace_scope(workspace_id)
-        events = self.turns.subscribe_turn(turn_id, after_seq=after_seq)
+        with workspace_context(workspace_id) as scope:
+            stream = self.turns.subscribe_turn(turn_id, after_seq=after_seq)
         try:
             while True:
-                # Restore the caller's scope before yielding. A consumer can
-                # inspect another project or close the stream in another task;
-                # no ContextVar token may survive across that handoff.
                 with workspace_context(scope):
                     try:
-                        item = await anext(events)
+                        item = await anext(stream)
                     except StopAsyncIteration:
                         return
                 yield item
         finally:
-            with workspace_context(scope):
-                await events.aclose()
+            aclose = getattr(stream, "aclose", None)
+            if aclose is not None:
+                with workspace_context(scope):
+                    await aclose()
 
     async def cancel_turn(self, turn_id: str) -> bool:
         await self.container.start()
@@ -219,7 +216,11 @@ class DeepTutorApp:
         overrides: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         await self.container.start()
-        return await self.turns.regenerate_last_turn(session_id, overrides=overrides)
+        from deeptutor.services.workspace.context import current_workspace_id
+
+        result = await self.turns.regenerate_last_turn(session_id, overrides=overrides)
+        self._turn_workspaces[result[1]["id"]] = current_workspace_id()
+        return result
 
     @_in_app_workspace
     async def list_sessions(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:

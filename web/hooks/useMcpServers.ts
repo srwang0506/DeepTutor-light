@@ -1,7 +1,7 @@
 "use client";
 
 import { resourceUsage } from "@/lib/workspaces-api";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -30,13 +30,17 @@ import { describeMcpError } from "@/lib/mcp-store";
 export function useMcpServers(surface: McpSurface) {
   const { t } = useTranslation();
 
-  const [servers, setServers] = useState<Record<string, McpServerConfig> | null>(null);
+  const [servers, setServers] = useState<Record<
+    string,
+    McpServerConfig
+  > | null>(null);
   const [statusRows, setStatusRows] = useState<McpStatusRow[]>([]);
   /** The per-user extras (secret markers, rejects, deployment view, cap). */
   const [userView, setUserView] = useState<McpUserView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [authorizingName, setAuthorizingName] = useState<string | null>(null);
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Editing key: a server name for edit, "" for the "add new" form, or null
@@ -54,18 +58,63 @@ export function useMcpServers(surface: McpSurface) {
     setUserView(state.user);
   }, []);
 
+  const request = useRef(0);
   const load = useCallback(async () => {
-    return loadMcpSurface(surface)
-      .then((state) => {
-        applyState(state);
-        setLoadError(null);
-      })
-      .catch((err) => setLoadError(describeMcpError(err, t)));
+    const id = ++request.current;
+    try {
+      const state = await loadMcpSurface(surface);
+      if (id !== request.current) return;
+      applyState(state);
+      setLoadError(null);
+      return state;
+    } catch (err) {
+      if (id === request.current) setLoadError(describeMcpError(err, t));
+    }
   }, [surface, t, applyState]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    queueMicrotask(() => { if (active) void load(); });
+    return () => {
+      active = false;
+      request.current++;
+    };
   }, [load]);
+
+  useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [load]);
+
+  useEffect(() => {
+    if (!authorizingName) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const deadline = Date.now() + 10 * 60_000;
+    const refresh = async () => {
+      const state = await load();
+      if (cancelled) return;
+      const status = state?.status.find((row) => row.name === authorizingName);
+      const authorized = state?.user?.oauth[authorizingName]?.authorized;
+      if (
+        Date.now() >= deadline ||
+        (state && !state.servers[authorizingName]?.enabled) ||
+        (authorized &&
+          status?.status !== "needs_auth" &&
+          status?.status !== "connecting")
+      ) {
+        setAuthorizingName(null);
+        return;
+      }
+      timer = setTimeout(() => void refresh(), 1500);
+    };
+    timer = setTimeout(() => void refresh(), 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [authorizingName, load]);
 
   const statusByName = useMemo(() => {
     const map = new Map<string, McpStatusRow>();
@@ -122,10 +171,12 @@ export function useMcpServers(surface: McpSurface) {
     async (name: string) => {
       if (!servers || saving) return;
       try {
-        const origin = surface.writes === "per-server" ? "account" : "deployment";
+        const origin =
+          surface.writes === "per-server" ? "account" : "deployment";
         const workspaces = await resourceUsage("mcp", `${origin}:${name}`);
         const impact = workspaces.length
-          ? "\n\n" + t("Used by workspaces: {{names}}", { names: workspaces.join(", ") })
+          ? "\n\n" +
+            t("Used by workspaces: {{names}}", { names: workspaces.join(", ") })
           : "";
         if (
           typeof window !== "undefined" &&
@@ -179,8 +230,7 @@ export function useMcpServers(surface: McpSurface) {
    *
    * The consent screen belongs to the provider, so it opens in a new tab; when it
    * redirects back the app's callback route completes the exchange server-side.
-   * We reload after a beat rather than polling: the person is in the other tab,
-   * and the state they come back to has to be the real one.
+   * Poll while consent is pending and refresh on focus when the person returns.
    */
   const authorize = useCallback(
     async (name: string) => {
@@ -190,7 +240,9 @@ export function useMcpServers(surface: McpSurface) {
       try {
         const url = await authorizeSpaceMcpServer(surface.basePath, name);
         if (!url) throw new Error("no authorization URL");
-        if (typeof window !== "undefined") window.open(url, "_blank", "noopener");
+        setAuthorizingName(name);
+        if (typeof window !== "undefined")
+          window.open(url, "_blank", "noopener");
       } catch (err) {
         setSaveError(describeMcpError(err, t));
       } finally {
@@ -220,7 +272,10 @@ export function useMcpServers(surface: McpSurface) {
     setEditingKey((prev) => (prev === name ? null : name));
   }, []);
 
-  const serverNames = useMemo(() => (servers ? Object.keys(servers).sort() : []), [servers]);
+  const serverNames = useMemo(
+    () => (servers ? Object.keys(servers).sort() : []),
+    [servers],
+  );
 
   return {
     servers,

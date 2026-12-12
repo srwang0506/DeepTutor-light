@@ -94,6 +94,7 @@ def main(argv=None):
     backend_url = f"http://127.0.0.1:{args.backend_port}"
     os.environ["DEEPTUTOR_HOME"] = str(args.home.resolve())
     os.environ["DEEPTUTOR_STUDY_RUNTIME"] = "1"
+    os.environ.setdefault("DEEPTUTOR_DEFER_API_ROUTES", "1")
     os.environ["BACKEND_PORT"] = str(args.backend_port)
     os.environ["DEEPTUTOR_LOCAL_CAPABILITY"] = secrets.token_urlsafe(32)
     os.environ["DEEPTUTOR_LOCAL_ORIGINS"] = (

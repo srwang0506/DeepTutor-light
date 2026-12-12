@@ -164,9 +164,21 @@ export function getSystemWorkspaceSnapshot(): Promise<SystemWorkspaceSnapshot> {
   return request<SystemWorkspaceSnapshot>(`${endpoint}/system-snapshot`, { method: 'POST' })
 }
 
-export function workspaceLabel(row: ChatWorkspaceRegistration, zh: boolean): string {
-  if (row.kind === 'system') return zh ? '系统工作区' : 'System workspace'
-  if (row.kind === 'general') return zh ? '通用工作区' : 'General workspace'
+export function workspaceLabel(
+  row: ChatWorkspaceRegistration,
+  zh: boolean,
+  translate?: (key: string) => string,
+): string {
+  if (row.kind === 'system') {
+    if (translate) return translate('System workspace')
+    if (zh) return '系统工作区'
+    return 'System workspace'
+  }
+  if (row.kind === 'general') {
+    if (translate) return translate('General workspace')
+    if (zh) return '通用工作区'
+    return 'General workspace'
+  }
   return row.display_name
 }
 

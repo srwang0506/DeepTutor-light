@@ -7,28 +7,20 @@ index disables deferral; OpenAPI expands every router before schema generation.
 
 from __future__ import annotations
 
+import asyncio
 from copy import copy
-import hashlib
 from importlib import import_module
 import json
-from pathlib import Path
+import logging
+import threading
 from typing import Any
 
 from fastapi import APIRouter, FastAPI
+from starlette._utils import get_route_path
 from starlette.routing import BaseRoute, Match, Route, WebSocketRoute
 
+from deeptutor.api.router_index import INDEX_PATH, source_fingerprint
 from deeptutor.services.file_io import read_text
-
-INDEX_PATH = Path(__file__).with_name("router_index.json")
-
-
-def source_fingerprint() -> str:
-    digest = hashlib.sha256()
-    root = Path(__file__).with_name("routers")
-    for path in sorted(root.rglob("*.py")):
-        digest.update(str(path.relative_to(root)).encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
 
 
 async def _unreachable(*_args: Any) -> None:
@@ -43,7 +35,9 @@ class DeferredRouter(BaseRoute):
         self.reference = reference
         self.options = options
         self.loaded: APIRouter | None = None
+        self._load_lock = threading.Lock()
         prefix = options.get("prefix", "")
+        self._prefix = prefix.partition("{")[0]
         self.patterns: list[BaseRoute] = []
         for pattern in patterns:
             path = prefix + pattern["path"]
@@ -56,16 +50,25 @@ class DeferredRouter(BaseRoute):
             self.patterns.append(route)
 
     def load(self) -> APIRouter:
-        if self.loaded is None:
+        with self._load_lock:
+            if self.loaded is not None:
+                return self.loaded
             module, attribute = self.reference.split(":", 1)
             router = APIRouter(redirect_slashes=False, dependency_overrides_provider=self.app)
             router.include_router(getattr(import_module(module), attribute), **self.options)
-            # Publish only a fully constructed router. There is no await during
-            # initialization, so concurrent requests cannot observe half a load.
+            # The first request, warmup and OpenAPI can race. Publish once,
+            # after the original dependencies and permissions are installed.
             self.loaded = router
-        return self.loaded
+            return router
+
+    async def prepare(self) -> APIRouter:
+        if self.loaded is not None:
+            return self.loaded
+        return await asyncio.to_thread(self.load)
 
     def matches(self, scope: dict) -> tuple[Match, dict]:
+        if self._prefix and not get_route_path(scope).startswith(self._prefix):
+            return Match.NONE, {}
         partial: tuple[Match, dict] = (Match.NONE, {})
         for route in self.patterns:
             match, child = route.matches(scope)
@@ -76,7 +79,8 @@ class DeferredRouter(BaseRoute):
         return partial
 
     async def handle(self, scope: dict, receive: Any, send: Any) -> None:
-        await self.load()(scope, receive, send)
+        router = await self.prepare()
+        await router(scope, receive, send)
 
     def url_path_for(self, name: str, /, **path_params: Any) -> Any:
         from starlette.routing import NoMatchFound
@@ -141,6 +145,18 @@ class RouterLoader:
                 ]
             self.records[reference] = router
             self.app.include_router(router, **options)
+
+    async def prepare_navigation(self, paths: frozenset[str]) -> None:
+        """Prepare initial chat requests while the visitor signs in."""
+        for route in tuple(self.app.router.routes):
+            if not isinstance(route, DeferredRouter) or route.loaded is not None:
+                continue
+            if any(pattern.path in paths for pattern in route.patterns):
+                try:
+                    await route.prepare()
+                except Exception:
+                    # Failed imports remain retryable on the real request.
+                    logging.getLogger(__name__).exception("Warmup failed: %s", route.reference)
 
     def expand(self) -> None:
         routes: list[BaseRoute] = []

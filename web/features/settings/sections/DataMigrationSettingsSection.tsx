@@ -65,7 +65,7 @@ async function request<T>(path: string, body?: object): Promise<T> {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         }
-      : undefined,
+      : undefined
   )
   const value = await response.json()
   if (!response.ok) throw new Error(value.detail || `Request failed (${response.status})`)
@@ -73,22 +73,21 @@ async function request<T>(path: string, body?: object): Promise<T> {
 }
 
 export default function DataMigrationSettingsSection() {
-  const { t } = useTranslation()
-
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const zh = i18n.language.startsWith('zh')
-  const text = (en: string, cn: string) => (zh ? cn : en)
+  const text = (en: string, _cn: string) => t(en)
+  const counted = (count: number, en: string, _cn: string) => t(en, { count })
   const { workspaces } = useChatWorkspaces()
   const [source, setSource] = useState(activeWorkspaceId)
   const [target, setTarget] = useState('')
   const [discovery, setDiscovery] = useKeyedState<Discovery | null>(source, null)
   const [selected, setSelected] = useKeyedState<string[]>(source, [])
-  const [preview, setPreview] = useState<Preview | null>(null)
   const [operations, setOperations] = useState<Operation[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useKeyedState(source, '')
   const [historical, setHistorical] = useState(false)
-  const label = (key: string) => labels[key]?.[zh ? 1 : 0] ?? key
+  const [conversationIds, setConversationIds] = useKeyedState(source, '')
+  const label = (key: string) => (labels[key] ? text(...labels[key]) : key)
   const statusLabel = (key: string) =>
     ({
       preparing: text('Preparing', '准备中'),
@@ -107,24 +106,16 @@ export default function DataMigrationSettingsSection() {
     target_workspace_id: target,
     features: selected,
     include_historical: historical,
+    ...(selected.includes('chat') && conversationIds.trim()
+      ? { session_ids: conversationIds.trim().split(/[\s,]+/) }
+      : {}),
   }
-  const [derivedInputs0, setDerivedInputs0] = useState<readonly unknown[]>([])
-  if (
-    derivedInputs0.length !== 3 ||
-    !Object.is(derivedInputs0[0], source) ||
-    !Object.is(derivedInputs0[1], target) ||
-    !Object.is(derivedInputs0[2], selected)
-  ) {
-    setDerivedInputs0([source, target, selected])
-    ;(() => {
-      setPreview(null)
-    })()
-  }
+  const [preview, setPreview] = useKeyedState<Preview | null>(JSON.stringify(input), null)
   useEffect(() => {
     let alive = true
     const timer = window.setInterval(() => {
       request<{ operations: Operation[] }>('/operations')
-        .then((value) => {
+        .then(value => {
           if (alive) setOperations(value.operations)
         })
         .catch(() => {})
@@ -137,14 +128,14 @@ export default function DataMigrationSettingsSection() {
   useEffect(() => {
     let alive = true
     request<Discovery>(`/discover?source_workspace_id=${encodeURIComponent(source)}`)
-      .then((value) => {
+      .then(value => {
         if (alive) setDiscovery(value)
       })
-      .catch((err) => {
+      .catch(err => {
         if (alive) setError(String(err.message))
       })
     request<{ operations: Operation[] }>('/operations')
-      .then((value) => {
+      .then(value => {
         if (alive) setOperations(value.operations)
       })
       .catch(() => {})
@@ -161,13 +152,13 @@ export default function DataMigrationSettingsSection() {
         setPreview(resolvedState0)
       } else {
         const result = await request<Operation>(`/${action}`, input)
-        setOperations((old) => [result, ...old])
+        setOperations(old => [result, ...old])
         if (action === 'migrate') {
           setPreview(null)
           setSelected([])
           {
             const resolvedState1 = await request<Discovery>(
-              `/discover?source_workspace_id=${encodeURIComponent(source)}`,
+              `/discover?source_workspace_id=${encodeURIComponent(source)}`
             )
             setDiscovery(resolvedState1)
           }
@@ -184,7 +175,7 @@ export default function DataMigrationSettingsSection() {
     setError('')
     try {
       const result = await request<Operation>(`/operations/${id}/recover`, {})
-      setOperations((old) => old.map((row) => (row.id === id ? result : row)))
+      setOperations(old => old.map(row => (row.id === id ? result : row)))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -195,8 +186,8 @@ export default function DataMigrationSettingsSection() {
     <>
       <option value="">{text('Default workspace', '默认工作区')}</option>
       {workspaces
-        .filter((row) => !row.archived)
-        .map((row) => (
+        .filter(row => !row.archived)
+        .map(row => (
           <option key={row.workspace_id} value={row.workspace_id}>
             {row.display_name}
           </option>
@@ -209,20 +200,20 @@ export default function DataMigrationSettingsSection() {
       <p className="text-sm leading-relaxed text-[var(--muted-foreground)]">
         {text(
           'Discover stored learning data, move it with its related conversations, or download an archive. Verified recovery copies are retained after migration.',
-          '查找已有学习数据，将资料和关联对话一并迁移，或下载备份。迁移后会保留经过校验的恢复副本。',
+          '查找已有学习数据，将资料和关联对话一并迁移，或下载备份。迁移后会保留经过校验的恢复副本。'
         )}
       </p>
       <p className="text-sm leading-relaxed text-[var(--muted-foreground)]">
         {text(
           'Learning data moves as a complete feature bundle. Preview includes related sources and conversations. Choose a destination with no existing data for these features.',
-          '学习数据按功能整体迁移，预览会列出关联资料和对话。目标工作区中对应功能应为空，以免覆盖已有学习记录。',
+          '学习数据按功能整体迁移，预览会列出关联资料和对话。目标工作区中对应功能应为空，以免覆盖已有学习记录。'
         )}
       </p>
-      {selected.some((key) => key.startsWith('historical_')) ? (
+      {selected.some(key => key.startsWith('historical_')) ? (
         <p className="text-sm text-[var(--muted-foreground)]">
           {text(
             'Historical data is retained as an archive inside the destination workspace. It is not automatically merged into current learning records.',
-            '历史数据将作为档案保存在目标工作区内，不会自动合并到当前学习记录。',
+            '历史数据将作为档案保存在目标工作区内，不会自动合并到当前学习记录。'
           )}
         </p>
       ) : null}
@@ -232,7 +223,7 @@ export default function DataMigrationSettingsSection() {
             <span>{text('Source workspace', '来源工作区')}</span>
             <select
               value={source}
-              onChange={(event) => setSource(event.target.value)}
+              onChange={event => setSource(event.target.value)}
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2"
             >
               {options}
@@ -242,31 +233,47 @@ export default function DataMigrationSettingsSection() {
             <span>{text('Destination workspace', '目标工作区')}</span>
             <select
               value={target}
-              onChange={(event) => setTarget(event.target.value)}
+              onChange={event => setTarget(event.target.value)}
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2"
             >
               {options}
             </select>
           </label>
         </div>
+        {selected.includes('chat') && (
+          <label className="block space-y-2 text-sm">
+            <span>{text('Conversation IDs (optional)', '指定对话 ID（可选）')}</span>
+            <input
+              value={conversationIds}
+              onChange={event => setConversationIds(event.target.value)}
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2"
+            />
+            <p className="text-[var(--muted-foreground)]">
+              {text(
+                'Leave empty to select all conversations. Separate IDs with commas; preview includes their dependencies. Export still includes the complete feature bundle.',
+                '留空选择全部对话；多个 ID 用逗号分隔。预览包含关联依赖。导出仍包含完整功能数据。'
+              )}
+            </p>
+          </label>
+        )}
         <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
           {!discovery ? (
             <p className="p-4 text-sm" aria-busy="true">
               {text('Searching stored data…', '正在查找已有数据…')}
             </p>
           ) : (
-            discovery.features.map((row) => (
+            discovery.features.map(row => (
               <label key={row.feature} className="flex cursor-pointer items-start gap-3 p-3">
                 <input
                   type="checkbox"
                   className="mt-1"
                   checked={selected.includes(row.feature)}
                   disabled={!!row.error || (!row.files && !row.sessions)}
-                  onChange={(event) =>
-                    setSelected((old) =>
+                  onChange={event =>
+                    setSelected(old =>
                       event.target.checked
                         ? [...old, row.feature]
-                        : old.filter((key) => key !== row.feature),
+                        : old.filter(key => key !== row.feature)
                     )
                   }
                 />
@@ -274,10 +281,10 @@ export default function DataMigrationSettingsSection() {
                   <span className="block text-sm font-medium">{label(row.feature)}</span>
                   <span className="block text-xs text-[var(--muted-foreground)]">
                     {row.sessions !== undefined
-                      ? `${row.sessions} ${text('conversations', '个对话')} · `
+                      ? `${counted(row.sessions, '{{count}} conversations', '个对话')} · `
                       : ''}
-                    {row.files} {text('files', '个文件')} · {(row.bytes / 1024 / 1024).toFixed(1)}{' '}
-                    {t('MB')}
+                    {counted(row.files, '{{count}} files', '个文件')} ·{' '}
+                    {(row.bytes / 1024 / 1024).toFixed(1)} {t('MB')}
                   </span>
                   <span className="mt-1 block break-all text-[11px] text-[var(--muted-foreground)]">
                     {row.error || row.path}
@@ -295,10 +302,10 @@ export default function DataMigrationSettingsSection() {
             <p className="my-2 text-xs text-[var(--muted-foreground)]">
               {text(
                 'Historical archives can be included in exports for recovery and inspection.',
-                '可在导出中包含这些历史目录，便于检查和恢复。',
+                '可在导出中包含这些历史目录，便于检查和恢复。'
               )}
             </p>
-            {discovery.historical.map((row) => (
+            {discovery.historical.map(row => (
               <p key={row.path} className="break-all text-xs">
                 {row.path}
               </p>
@@ -307,7 +314,7 @@ export default function DataMigrationSettingsSection() {
               <input
                 type="checkbox"
                 checked={historical}
-                onChange={(event) => setHistorical(event.target.checked)}
+                onChange={event => setHistorical(event.target.checked)}
               />
               {text('Include in export', '导出时包含历史目录')}
             </label>
@@ -334,17 +341,19 @@ export default function DataMigrationSettingsSection() {
         {preview ? (
           <div className="space-y-3 rounded-xl border border-[var(--border)] p-4">
             <p className="text-sm">
-              {preview.sessions} {text('conversations', '个对话')} · {preview.files}{' '}
-              {text('files', '个文件')} · {(preview.bytes / 1024 / 1024).toFixed(1)} {t('MB')}
+              {counted(preview.sessions, '{{count}} conversations', '个对话')} ·{' '}
+              {counted(preview.files, '{{count}} files', '个文件')} ·{' '}
+              {(preview.bytes / 1024 / 1024).toFixed(1)} {t('MB')}
             </p>
             <p className="text-sm">
-              {text('Included features', '包含功能')}: {preview.features.map(label).join('、')}
+              {text('Included features', '包含功能')}:{' '}
+              {preview.features.map(label).join(zh ? '、' : ', ')}
             </p>
             {preview.dependencies.length ? (
               <p className="text-xs text-[var(--muted-foreground)]">
                 {text(
                   'Related source data included to preserve references',
-                  '为保留引用，额外包含关联来源数据',
+                  '为保留引用，额外包含关联来源数据'
                 )}
                 : {preview.dependencies.map(label).join('、')}
               </p>
@@ -369,7 +378,7 @@ export default function DataMigrationSettingsSection() {
         <p role="status" className="text-sm">
           {text(
             'Processing. You can return to this page to view the result.',
-            '正在处理。可以稍后回到此页查看结果。',
+            '正在处理。可以稍后回到此页查看结果。'
           )}
         </p>
       ) : null}
@@ -381,7 +390,7 @@ export default function DataMigrationSettingsSection() {
       {operations.length ? (
         <div className="space-y-3">
           <h3 className="text-sm font-medium">{text('Recent operations', '最近操作')}</h3>
-          {operations.slice(0, 10).map((row) => (
+          {operations.slice(0, 10).map(row => (
             <div
               key={row.id}
               className="space-y-1 rounded-lg border border-[var(--border)] p-3 text-xs"

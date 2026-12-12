@@ -14,6 +14,7 @@ import {
   Pencil,
   Plus,
   Settings2,
+  FolderOpen,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -24,6 +25,7 @@ import {
 } from '@/components/settings/shared'
 import { WorkspaceResourcePicker } from '@/components/workspaces/WorkspaceResourcePicker'
 import { WorkspaceInstructionsField } from '@/components/workspaces/WorkspaceInstructionsField'
+import { WorkspaceFileManager } from '@/components/workspaces/WorkspaceFileManager'
 import { SystemWorkspaceSnapshot } from '@/components/workspaces/SystemWorkspaceSnapshot'
 import {
   getWorkspaceCatalog,
@@ -38,10 +40,8 @@ import {
 type RunAction = (action: () => Promise<unknown>) => Promise<boolean>
 const ServerFolderPicker = dynamic(
   () =>
-    import('@/components/workspaces/ServerFolderPicker').then(
-      (module) => module.ServerFolderPicker,
-    ),
-  { ssr: false },
+    import('@/components/workspaces/ServerFolderPicker').then(module => module.ServerFolderPicker),
+  { ssr: false }
 )
 const actionClass =
   'inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)] hover:text-[var(--foreground)] disabled:opacity-50'
@@ -65,6 +65,7 @@ function WorkspaceRow({
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(row.display_name)
   const [moving, setMoving] = useState(false)
+  const [filesOpen, setFilesOpen] = useState(false)
   const [destination, setDestination] = useState('')
   const custom = row.kind === 'workspace'
   const Icon = row.kind === 'system' ? Settings2 : row.kind === 'general' ? Globe2 : Folder
@@ -96,6 +97,12 @@ function WorkspaceRow({
               <Plus size={14} />
               {t('New chat')}
             </Link>
+          )}
+          {row.kind !== 'system' && !row.archived && (
+            <button type="button" className={actionClass} onClick={() => setFilesOpen(true)}>
+              <FolderOpen size={14} />
+              {t('Manage files')}
+            </button>
           )}
           {row.kind !== 'system' && !row.archived && (
             <button
@@ -178,7 +185,7 @@ function WorkspaceRow({
           <p className="mb-2 text-[12.5px] leading-relaxed text-[var(--muted-foreground)]">
             {row.kind === 'system'
               ? t(
-                  'Sanitized configuration snapshots, Skill files and MCP inventory. API keys and tokens remain in private configuration.',
+                  'Sanitized configuration snapshots, Skill files and MCP inventory. API keys and tokens remain in private configuration.'
                 )
               : t('Conversations without a selected workspace share files in this folder.')}
           </p>
@@ -194,7 +201,7 @@ function WorkspaceRow({
         {instructionsOpen && (
           <form
             className={`${subPanelClass} mt-3 space-y-3 p-4`}
-            onSubmit={async (event) => {
+            onSubmit={async event => {
               event.preventDefault()
               if (await run(() => saveWorkspace({ instructions }, row.workspace_id)))
                 setInstructionsOpen(false)
@@ -218,7 +225,7 @@ function WorkspaceRow({
         {resourcesOpen && (
           <form
             className={`${subPanelClass} mt-3 space-y-3 p-4`}
-            onSubmit={async (event) => {
+            onSubmit={async event => {
               event.preventDefault()
               if (await run(() => saveWorkspace({ resources }, row.workspace_id)))
                 setResourcesOpen(false)
@@ -245,7 +252,7 @@ function WorkspaceRow({
         {editing && (
           <form
             className="mt-3 flex flex-wrap items-end gap-2"
-            onSubmit={async (event) => {
+            onSubmit={async event => {
               event.preventDefault()
               if (await run(() => saveWorkspace({ name: name.trim() }, row.workspace_id)))
                 setEditing(false)
@@ -257,7 +264,7 @@ function WorkspaceRow({
                 autoFocus
                 className={`${inputClass} mt-1`}
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={event => setName(event.target.value)}
                 maxLength={100}
                 required
               />
@@ -273,7 +280,7 @@ function WorkspaceRow({
         {moving && (
           <form
             className={`${subPanelClass} mt-3 space-y-3 p-4`}
-            onSubmit={async (event) => {
+            onSubmit={async event => {
               event.preventDefault()
               if (await run(() => migrateWorkspace(destination.trim(), row.workspace_id)))
                 setMoving(false)
@@ -288,14 +295,14 @@ function WorkspaceRow({
                 autoFocus
                 className={`${inputClass} mt-1 font-mono`}
                 value={destination}
-                onChange={(event) => setDestination(event.target.value)}
+                onChange={event => setDestination(event.target.value)}
                 required
                 placeholder={t('Enter a destination folder that does not exist yet')}
               />
             </label>
             <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
               {t(
-                'Copy and verify before switching. The workspace ID and conversation bindings stay unchanged; the old folder is kept as a backup.',
+                'Copy and verify before switching. The workspace ID and conversation bindings stay unchanged; the old folder is kept as a backup.'
               )}
             </p>
             <div className="flex gap-2">
@@ -315,6 +322,14 @@ function WorkspaceRow({
         )}
         {row.kind === 'system' && <SystemWorkspaceSnapshot />}
       </div>
+      {filesOpen && (
+        <WorkspaceFileManager
+          workspaceId={row.workspace_id}
+          workspaceName={row.display_name}
+          open={filesOpen}
+          onClose={() => setFilesOpen(false)}
+        />
+      )}
     </article>
   )
 }
@@ -333,16 +348,16 @@ export default function WorkspaceSettingsSection() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const refresh = useCallback(async () => {
-    return getWorkspaceCatalog().then(async (next) => {
+    return getWorkspaceCatalog().then(async next => {
       setCatalog(next)
       setRoot(next.root)
       setError('')
     })
   }, [])
   useEffect(() => {
-    void refresh().catch((err) => setError(String(err.message)))
+    void refresh().catch(err => setError(String(err.message)))
   }, [refresh])
-  const run: RunAction = async (action) => {
+  const run: RunAction = async action => {
     setBusy(true)
     setError('')
     setNotice('')
@@ -363,7 +378,7 @@ export default function WorkspaceSettingsSection() {
       <SettingsPageHeader
         title={t('Workspaces')}
         description={t(
-          'Keep conversations, learning materials and progress together in one workspace.',
+          'Keep conversations, learning materials and progress together in one workspace.'
         )}
         actions={
           <button
@@ -386,7 +401,7 @@ export default function WorkspaceSettingsSection() {
           {!catalog && (
             <button
               className="ml-3 underline"
-              onClick={() => void refresh().catch((err) => setError(String(err.message)))}
+              onClick={() => void refresh().catch(err => setError(String(err.message)))}
             >
               {t('Retry')}
             </button>
@@ -407,13 +422,13 @@ export default function WorkspaceSettingsSection() {
           <SettingSection
             title={t('Custom workspaces')}
             description={t(
-              'Books, Mastery Path, Reading, Watching and conversations are isolated by workspace.',
+              'Books, Mastery Path, Reading, Watching and conversations are isolated by workspace.'
             )}
           >
             {creating && (
               <form
                 className={`${subPanelClass} my-4 space-y-3 p-4 sm:p-5`}
-                onSubmit={async (event) => {
+                onSubmit={async event => {
                   event.preventDefault()
                   if (
                     await run(() =>
@@ -422,7 +437,7 @@ export default function WorkspaceSettingsSection() {
                         resources,
                         ...(instructions.trim() ? { instructions } : {}),
                         ...(path.trim() ? { path: path.trim() } : {}),
-                      }),
+                      })
                     )
                   ) {
                     setName('')
@@ -439,7 +454,7 @@ export default function WorkspaceSettingsSection() {
                     autoFocus
                     className={`${inputClass} mt-1`}
                     value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    onChange={event => setName(event.target.value)}
                     required
                     maxLength={100}
                     placeholder={t('e.g. Probability')}
@@ -450,7 +465,7 @@ export default function WorkspaceSettingsSection() {
                   <input
                     className={`${inputClass} mt-1 font-mono`}
                     value={path}
-                    onChange={(event) => setPath(event.target.value)}
+                    onChange={event => setPath(event.target.value)}
                     placeholder={t('Leave empty to create under root')}
                   />
                 </label>
@@ -460,7 +475,7 @@ export default function WorkspaceSettingsSection() {
                 </button>
                 <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
                   {t(
-                    'Place files in the folder for the agent to read. Generated files go into outputs/.',
+                    'Place files in the folder for the agent to read. Generated files go into outputs/.'
                   )}
                 </p>
                 <WorkspaceInstructionsField value={instructions} onChange={setInstructions} />
@@ -476,16 +491,16 @@ export default function WorkspaceSettingsSection() {
               </form>
             )}
             {catalog.workspaces
-              .filter((row) => row.kind === 'workspace')
-              .map((row) => (
+              .filter(row => row.kind === 'workspace')
+              .map(row => (
                 <WorkspaceRow key={row.workspace_id} row={row} run={run} busy={busy} />
               ))}
-            {!catalog.workspaces.some((row) => row.kind === 'workspace') && !creating && (
+            {!catalog.workspaces.some(row => row.kind === 'workspace') && !creating && (
               <div className="flex flex-col items-center gap-3 py-10 text-center text-[var(--muted-foreground)]">
                 <Folder size={28} strokeWidth={1.2} />
                 <p className="max-w-sm text-sm leading-relaxed">
                   {t(
-                    'Create a workspace for a topic or project so related conversations share its files.',
+                    'Create a workspace for a topic or project so related conversations share its files.'
                   )}
                 </p>
               </div>
@@ -493,20 +508,20 @@ export default function WorkspaceSettingsSection() {
           </SettingSection>
           <SettingSection title={t('Built-in workspaces')}>
             {catalog.workspaces
-              .filter((row) => row.kind !== 'workspace')
-              .map((row) => (
+              .filter(row => row.kind !== 'workspace')
+              .map(row => (
                 <WorkspaceRow key={row.workspace_id} row={row} run={run} busy={busy} />
               ))}
           </SettingSection>
           <SettingSection
             title={t('Storage location')}
             description={t(
-              'Workspaces default to root / workspace ID. Changing root migrates folders that follow it; custom locations stay in place. Remote deployments use server folders.',
+              'Workspaces default to root / workspace ID. Changing root migrates folders that follow it; custom locations stay in place. Remote deployments use server folders.'
             )}
           >
             <form
               className="space-y-3 py-4"
-              onSubmit={async (event) => {
+              onSubmit={async event => {
                 event.preventDefault()
                 await run(() => migrateWorkspace(root.trim()))
               }}
@@ -516,7 +531,7 @@ export default function WorkspaceSettingsSection() {
                 <input
                   className={`${inputClass} mt-2 font-mono`}
                   value={root}
-                  onChange={(event) => setRoot(event.target.value)}
+                  onChange={event => setRoot(event.target.value)}
                   required
                 />
               </label>
@@ -527,7 +542,7 @@ export default function WorkspaceSettingsSection() {
                   </button>
                   <p className="text-xs text-[var(--muted-foreground)]">
                     {t(
-                      'Old folders are kept as a backup. Finish running conversations before migrating.',
+                      'Old folders are kept as a backup. Finish running conversations before migrating.'
                     )}
                   </p>
                 </div>
@@ -539,7 +554,7 @@ export default function WorkspaceSettingsSection() {
       {browsing && (
         <ServerFolderPicker
           onClose={() => setBrowsing(false)}
-          onSelect={(folder) => {
+          onSelect={folder => {
             setPath(folder.path)
             if (!name.trim()) setName(folder.name.slice(0, 100))
           }}

@@ -156,7 +156,7 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
         {detail && (
           <IntentLink href="/projects" className="project-back">
             <ArrowLeft size={15} />
-            {zh ? '所有项目' : 'All projects'}
+            {zh ? '所有项目' : t('All projects')}
           </IntentLink>
         )}
         <header className="projects-header">
@@ -167,20 +167,20 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   ? workspaceLabel(selected, zh)
                   : zh
                     ? '项目'
-                    : 'Project'
+                    : t('Project')
                 : zh
                   ? '项目'
-                  : 'Projects'}
+                  : t('Projects')}
             </h1>
             <p>
               {detail
                 ? selected?.description ||
                   (zh
                     ? '继续这个项目的对话、学习和科研任务。'
-                    : 'Continue conversations, learning and research in this project.')
+                    : t('Continue conversations, learning and research in this project.'))
                 : zh
                   ? '从一门课程到一个研究方向，把对话、资料与进展收在一起。'
-                  : 'From a course to a research question, keep conversations, materials and progress together.'}
+                  : t('From a course to a research question, keep conversations, materials and progress together.')}
             </p>
           </div>
           {detail ? (
@@ -190,33 +190,33 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
               onClick={() => setEditor(selected!)}
             >
               <Settings2 size={16} />
-              {zh ? '项目设置' : 'Settings'}
+              {zh ? '项目设置' : t('Settings')}
             </button>
           ) : (
             <button className="project-button primary" onClick={() => setEditor('new')}>
               <Plus size={17} />
-              {zh ? '新建项目' : 'New project'}
+              {zh ? '新建项目' : t('New project')}
             </button>
           )}
         </header>
         {saved && (
           <p className="project-notice" role="status">
             <CheckCircle2 size={16} />
-            {zh ? '项目与记忆来源已保存。' : 'Project and memory sources saved.'}
+            {zh ? '项目与记忆来源已保存。' : t('Project and memory sources saved.')}
           </p>
         )}
         {error && (
           <div className="project-error" role="alert">
             {projectErrorMessage(error, t)}
             <button className="project-text-button" onClick={() => void load()}>
-              {zh ? '重新加载' : 'Reload'}
+              {zh ? '重新加载' : t('Reload')}
             </button>
           </div>
         )}
         {loading && (
           <div className="project-loading" role="status">
             <span />
-            {zh ? '正在整理项目…' : 'Loading your projects…'}
+            {zh ? '正在整理项目…' : t('Loading your projects…')}
           </div>
         )}
         {!detail && !loading && (
@@ -225,14 +225,14 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
               <div
                 className="project-tabs"
                 role="group"
-                aria-label={zh ? '项目状态' : 'Project status'}
+                aria-label={zh ? '项目状态' : t('Project status')}
               >
                 <button
                   aria-pressed={!archived}
                   className={!archived ? 'active' : ''}
                   onClick={() => setArchived(false)}
                 >
-                  {zh ? '我的项目' : 'My projects'}{' '}
+                  {zh ? '我的项目' : t('My projects')}{' '}
                   <span>{projects.filter(p => !p.archived).length}</span>
                 </button>
                 <button
@@ -240,16 +240,16 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   className={archived ? 'active' : ''}
                   onClick={() => setArchived(true)}
                 >
-                  {zh ? '已归档' : 'Archived'}
+                  {zh ? '已归档' : t('Archived')}
                 </button>
               </div>
               <label className="project-search">
                 <Search size={16} />
                 <input
-                  aria-label={zh ? '搜索项目' : 'Search projects'}
+                  aria-label={zh ? '搜索项目' : t('Search projects')}
                   value={filter}
                   onChange={e => setFilter(e.target.value)}
-                  placeholder={zh ? '查找一个项目' : 'Find a project'}
+                  placeholder={zh ? '查找一个项目' : t('Find a project')}
                 />
               </label>
             </div>
@@ -265,14 +265,14 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                       {row.kind === 'general'
                         ? zh
                           ? '日常空间'
-                          : 'Everyday'
+                          : t('Everyday')
                         : row.workspace_id === active
                           ? zh
                             ? '当前项目'
-                            : 'Current'
+                            : t('Current')
                           : zh
                             ? '独立项目'
-                            : 'Project'}
+                            : t('Project')}
                     </span>
                   </div>
                   <button
@@ -288,10 +288,10 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                       (row.kind === 'general'
                         ? zh
                           ? '随手一问，偶然的灵感，以及尚未归入项目的想法。'
-                          : 'Quick questions, passing inspiration and ideas yet to find a project.'
+                          : t('Quick questions, passing inspiration and ideas yet to find a project.')
                         : zh
                           ? '在这里开始一段新的探索。'
-                          : 'Start a new exploration here.')}
+                          : t('Start a new exploration here.'))}
                   </p>
                   <div className="project-card-bottom">
                     <span>
@@ -299,17 +299,17 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                       {row.memory_policy?.sources.length
                         ? zh
                           ? `参考 ${row.memory_policy.sources.length} 个项目`
-                          : `${row.memory_policy.sources.length} memory sources`
+                          : t("{{value1}} memory sources", { value1: row.memory_policy.sources.length })
                         : zh
                           ? '仅本项目记忆'
-                          : 'Project-only memory'}
+                          : t('Project-only memory')}
                     </span>
                     {row.archived ? (
                       <button
                         aria-label={
                           zh
                             ? `恢复 ${workspaceLabel(row, zh)}`
-                            : `Restore ${workspaceLabel(row, zh)}`
+                            : t("Restore {{value1}}", { value1: workspaceLabel(row, zh) })
                         }
                         disabled={mutation}
                         onClick={() => void archive(row)}
@@ -321,7 +321,7 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                         aria-label={
                           zh
                             ? `${workspaceLabel(row, zh)} 的设置`
-                            : `Settings for ${workspaceLabel(row, zh)}`
+                            : t("Settings for {{value1}}", { value1: workspaceLabel(row, zh) })
                         }
                         onClick={() => setEditor(row)}
                       >
@@ -331,7 +331,7 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   </div>
                   {row.status !== 'ready' && (
                     <small className="project-error">
-                      {zh ? '项目存储暂不可用' : 'Project storage unavailable'}
+                      {zh ? '项目存储暂不可用' : t('Project storage unavailable')}
                     </small>
                   )}
                 </article>
@@ -341,11 +341,11 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   <span>
                     <Plus size={24} />
                   </span>
-                  <strong>{zh ? '下一个想研究什么？' : 'What will you explore next?'}</strong>
+                  <strong>{zh ? '下一个想研究什么？' : t('What will you explore next?')}</strong>
                   <p>
                     {zh
                       ? '创建项目，选择想延续的记忆。'
-                      : 'Create a project. Choose what to carry forward.'}
+                      : t('Create a project. Choose what to carry forward.')}
                   </p>
                 </button>
               )}
@@ -353,19 +353,19 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
             {!visible.length && (archived || filter) && (
               <div className="project-empty">
                 <FolderOpen size={28} />
-                <p>{zh ? '这里还没有项目。' : 'No projects here yet.'}</p>
+                <p>{zh ? '这里还没有项目。' : t('No projects here yet.')}</p>
               </div>
             )}
             <aside className="project-explainer">
               <Layers3 size={22} strokeWidth={1.3} />
               <div>
                 <strong>
-                  {zh ? '独立思考，也能接续过去。' : 'Independent spaces. Connected thinking.'}
+                  {zh ? '独立思考，也能接续过去。' : t('Independent spaces. Connected thinking.')}
                 </strong>
                 <p>
                   {zh
                     ? '每个项目都有独立记忆。需要时，选择几个项目作为参考；来源始终清晰，新记忆只留在当前项目。'
-                    : 'Each project keeps its own memory. Select a few others when useful; references keep their sources, and new memories stay here.'}
+                    : t('Each project keeps its own memory. Select a few others when useful; references keep their sources, and new memories stay here.')}
                 </p>
               </div>
             </aside>
@@ -376,20 +376,20 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
             <div className="project-detail-hero">
               <Mark row={selected} large />
               <div>
-                <strong>{zh ? '准备好继续了吗？' : 'Ready to pick things up?'}</strong>
+                <strong>{zh ? '准备好继续了吗？' : t('Ready to pick things up?')}</strong>
                 <p>
                   {selected.instructions
                     ? zh
                       ? '已设置专属项目指令'
-                      : 'Custom project instructions active'
+                      : t('Custom project instructions active')
                     : zh
                       ? '把问题、思路或新的发现带进来。'
-                      : 'Bring a question, an idea, or a new discovery.'}
+                      : t('Bring a question, an idea, or a new discovery.')}
                 </p>
               </div>
               <IntentLink className="project-button primary" href={scopedUrl('/chat', active)}>
                 <Plus size={16} />
-                {zh ? '开始新对话' : 'New conversation'}
+                {zh ? '开始新对话' : t('New conversation')}
               </IntentLink>
             </div>
             <div className="project-detail-grid">
@@ -398,7 +398,7 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   <div className="project-section-title">
                     <h2>
                       <MessageCircle size={17} />
-                      {zh ? '最近的思考' : 'Recent conversations'}
+                      {zh ? '最近的思考' : t('Recent conversations')}
                     </h2>
                     <span>{overview.counts.sessions}</span>
                   </div>
@@ -428,10 +428,10 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                       <p>
                         {zh
                           ? '第一段对话，是这个项目的起点。'
-                          : 'The first conversation starts your project.'}
+                          : t('The first conversation starts your project.')}
                       </p>
                       <IntentLink href={scopedUrl('/chat', active)}>
-                        {zh ? '聊聊你的想法' : 'Start with an idea'} →
+                        {zh ? '聊聊你的想法' : t('Start with an idea')} →
                       </IntentLink>
                     </div>
                   )}
@@ -440,37 +440,37 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   <div className="project-section-title">
                     <h2>
                       <CheckCircle2 size={17} />
-                      {zh ? '正在推进' : 'In progress'}
+                      {zh ? '正在推进' : t('In progress')}
                     </h2>
                     <IntentLink href={scopedUrl('/kanban', active)}>
-                      {zh ? '打开任务板' : 'Task board'} <ArrowRight size={13} />
+                      {zh ? '打开任务板' : t('Task board')} <ArrowRight size={13} />
                     </IntentLink>
                   </div>
                   {overview.tasks.length ? (
-                    overview.tasks.map(t => (
-                      <IntentLink className="project-task" key={t.id} href={scopedUrl('/kanban', active)}>
-                        {t.status === 'done' ? <CheckCircle2 size={16} /> : <Circle size={16} />}
-                        <span>{t.title}</span>
+                    overview.tasks.map(task => (
+                      <IntentLink className="project-task" key={task.id} href={scopedUrl('/kanban', active)}>
+                        {task.status === 'done' ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+                        <span>{task.title}</span>
                         <small>
-                          {t.status === 'done'
+                          {task.status === 'done'
                             ? zh
                               ? '完成'
-                              : 'Done'
-                            : t.status === 'doing'
+                              : t('Done')
+                            : task.status === 'doing'
                               ? zh
                                 ? '进行中'
-                                : 'Doing'
+                                : t('Doing')
                               : zh
                                 ? '待办'
-                                : 'To do'}
+                                : t('To do')}
                         </small>
                       </IntentLink>
                     ))
                   ) : (
                     <div className="project-empty compact">
-                      <p>{zh ? '把接下来要做的事记下来。' : 'Capture your next steps.'}</p>
+                      <p>{zh ? '把接下来要做的事记下来。' : t('Capture your next steps.')}</p>
                       <IntentLink href={scopedUrl('/kanban', active)}>
-                        {zh ? '添加第一个任务' : 'Add a first task'} →
+                        {zh ? '添加第一个任务' : t('Add a first task')} →
                       </IntentLink>
                     </div>
                   )}
@@ -481,10 +481,10 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   <div className="project-section-title">
                     <h2>
                       <Layers3 size={17} />
-                      {zh ? '记忆连接' : 'Memory connections'}
+                      {zh ? '记忆连接' : t('Memory connections')}
                     </h2>
                     <button
-                      aria-label={zh ? '编辑记忆来源' : 'Edit memory sources'}
+                      aria-label={zh ? '编辑记忆来源' : t('Edit memory sources')}
                       onClick={() => setEditor(selected)}
                     >
                       <Settings2 size={15} />
@@ -493,10 +493,10 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   <div className="project-connection local">
                     <span className="project-dot" style={{ background: selected.color }} />
                     <div>
-                      <strong>{zh ? '本项目' : 'This project'}</strong>
-                      <small>{zh ? '新记忆保存在这里' : 'New memories stay here'}</small>
+                      <strong>{zh ? '本项目' : t('This project')}</strong>
+                      <small>{zh ? '新记忆保存在这里' : t('New memories stay here')}</small>
                     </div>
-                    <span className="project-tag">{zh ? '读写' : 'Read & write'}</span>
+                    <span className="project-tag">{zh ? '读写' : t('Read & write')}</span>
                   </div>
                   {overview.sources
                     .filter(s => s.id !== active)
@@ -505,35 +505,35 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                         <Layers3 size={15} />
                         <div>
                           <strong>
-                            {source.id ? source.name : zh ? '通用工作区' : 'General workspace'}
+                            {source.id ? source.name : zh ? '通用工作区' : t('General workspace')}
                           </strong>
                           <small>
-                            {zh ? '按需参考 · 保留来源' : 'On-demand · with attribution'}
+                            {zh ? '按需参考 · 保留来源' : t('On-demand · with attribution')}
                           </small>
                         </div>
-                        <span className="project-tag">{zh ? '只读' : 'Read only'}</span>
+                        <span className="project-tag">{zh ? '只读' : t('Read only')}</span>
                       </div>
                     ))}
                   {!selected.memory_policy?.sources.length && (
                     <p className="project-help">
                       {zh
                         ? '当前保持独立。你可以连接已有项目，让有用的上下文延续过来。'
-                        : 'Independent for now. Connect another project to recall useful context.'}
+                        : t('Independent for now. Connect another project to recall useful context.')}
                     </p>
                   )}
                   {!!overview.unavailable_sources.length && (
                     <p className="project-help">
                       {zh
                         ? `${overview.unavailable_sources.length} 个来源已暂停，当前不会被检索。`
-                        : `${overview.unavailable_sources.length} sources are unavailable and excluded.`}
+                        : t("{{value1}} sources are unavailable and excluded.", { value1: overview.unavailable_sources.length })}
                     </p>
                   )}
                   <button className="project-text-button" onClick={() => setEditor(selected)}>
                     <Plus size={14} />
-                    {zh ? '选择记忆来源' : 'Choose memory sources'}
+                    {zh ? '选择记忆来源' : t('Choose memory sources')}
                   </button>
                   <IntentLink className="project-memory-manage" href={scopedUrl('/memory', active)}>
-                    {zh ? '查看和编辑本项目记忆' : 'View & edit this project’s memory'}{' '}
+                    {zh ? '查看和编辑本项目记忆' : t('View & edit this project’s memory')}{' '}
                     <ArrowRight size={14} />
                   </IntentLink>
                 </section>
@@ -541,15 +541,15 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   <div className="project-section-title">
                     <h2>
                       <BookOpen size={17} />
-                      {zh ? '项目资料' : 'Materials & research'}
+                      {zh ? '项目资料' : t('Materials & research')}
                     </h2>
                   </div>
                   <IntentLink className="project-resource" href={scopedUrl('/learning/reading', active)}>
                     <BookOpen size={18} />
                     <div>
-                      <strong>{zh ? '阅读与资料' : 'Reading & materials'}</strong>
+                      <strong>{zh ? '阅读与资料' : t('Reading & materials')}</strong>
                       <small>
-                        {zh ? '论文、教材和阅读批注' : 'Papers, textbooks and annotations'}
+                        {zh ? '论文、教材和阅读批注' : t('Papers, textbooks and annotations')}
                       </small>
                     </div>
                     <ArrowRight size={15} />
@@ -557,11 +557,11 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   <IntentLink className="project-resource" href={scopedUrl('/research', active)}>
                     <Sparkles size={18} />
                     <div>
-                      <strong>{zh ? '科研工作台' : 'Research workbench'}</strong>
+                      <strong>{zh ? '科研工作台' : t('Research workbench')}</strong>
                       <small>
                         {zh
                           ? '文献对比、引用核查与实验方案'
-                          : 'Comparisons, citations and experiments'}
+                          : t('Comparisons, citations and experiments')}
                       </small>
                     </div>
                     <ArrowRight size={15} />
@@ -573,13 +573,13 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
               <div className="project-section-title">
                 <h2>
                   <Search size={17} />
-                  {zh ? '搜索项目记忆' : 'Search project memory'}
+                  {zh ? '搜索项目记忆' : t('Search project memory')}
                 </h2>
               </div>
               <p className="project-help">
                 {zh
                   ? '搜索本项目及已选来源中的记忆、会话与任务。结果可直接回到原处。'
-                  : 'Search memories, conversations and tasks from this project and selected sources.'}
+                  : t('Search memories, conversations and tasks from this project and selected sources.')}
               </p>
               <form
                 onSubmit={e => {
@@ -589,18 +589,18 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                 className="project-recall-form"
               >
                 <input
-                  aria-label={zh ? '搜索项目记忆' : 'Search project memory'}
+                  aria-label={zh ? '搜索项目记忆' : t('Search project memory')}
                   placeholder={
                     zh
                       ? '例如：HOI 的数据集选择，或上次讨论的动态规划…'
-                      : 'Try: HOI datasets, or dynamic programming…'
+                      : t('Try: HOI datasets, or dynamic programming…')
                   }
                   maxLength={2000}
                   value={query}
                   onChange={e => setQuery(e.target.value)}
                 />
                 <button className="project-button primary" disabled={searching || !query.trim()}>
-                  {searching ? (zh ? '检索中…' : 'Searching…') : zh ? '查找记忆' : 'Recall'}
+                  {searching ? (zh ? '检索中…' : t('Searching…')) : zh ? '查找记忆' : t('Recall')}
                 </button>
               </form>
               {recall && (
@@ -609,7 +609,7 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                     <p className="project-help">
                       {zh
                         ? '没有相关记忆。试试更明确的主题或关键词。'
-                        : 'No relevant memories. Try a more specific topic.'}
+                        : t('No relevant memories. Try a more specific topic.')}
                     </p>
                   )}
                   {recall.hits.map(hit => (
@@ -625,23 +625,23 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                               ? hit.workspace_name
                               : zh
                                 ? '通用工作区'
-                                : 'General workspace'
+                                : t('General workspace')
                             : zh
                               ? '本项目'
-                              : 'This project'}
+                              : t('This project')}
                         </span>
                         <small>
                           {hit.kind === 'chat'
                             ? zh
                               ? '会话'
-                              : 'Conversation'
+                              : t('Conversation')
                             : hit.kind === 'task'
                               ? zh
                                 ? '任务'
-                                : 'Task'
+                                : t('Task')
                               : zh
                                 ? '记忆'
-                                : 'Memory'}
+                                : t('Memory')}
                         </small>
                         <ArrowRight size={14} />
                       </div>
@@ -653,7 +653,7 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                     <p className="project-help">
                       {zh
                         ? '历史较多，目前检索近期内容与项目记忆。'
-                        : 'This project has extensive history; recall currently covers recent history and saved memory.'}
+                        : t('This project has extensive history; recall currently covers recent history and saved memory.')}
                     </p>
                   )}
                 </div>
@@ -665,7 +665,7 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                 <span>
                   {zh
                     ? '归档保留内容，并暂停其他项目对它的记忆检索。'
-                    : 'Archiving preserves content and pauses recall from other projects.'}
+                    : t('Archiving preserves content and pauses recall from other projects.')}
                 </span>
                 <button
                   className="project-text-button"
@@ -676,10 +676,10 @@ export default function ProjectsPage({ detail = false }: { detail?: boolean }) {
                   {selected.archived
                     ? zh
                       ? '恢复项目'
-                      : 'Restore project'
+                      : t('Restore project')
                     : zh
                       ? '归档项目'
-                      : 'Archive project'}
+                      : t('Archive project')}
                 </button>
               </div>
             )}

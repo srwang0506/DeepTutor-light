@@ -162,10 +162,15 @@ def test_chinese_bm25_retrieves_without_spaces():
     assert retriever.retrieve("加速度")[0].node.node_id == "physics"
 
 
-def test_confidence_alone_never_rewrites_the_explicit_verdict():
+def test_low_confidence_keeps_raw_verdict_but_withholds_a_grade():
     from deeptutor.learning.semantic_assessment import Verdict
 
-    assert Verdict(result="correct", confidence=0.2, feedback="Equivalent").receipt()["final"]
+    verdict = Verdict(result="correct", confidence=0.2, feedback="Equivalent")
+    receipt = verdict.receipt()
+    assert verdict.result == "correct"
+    assert receipt["result"] == "ungraded" and receipt["is_correct"] is None
+    assert not receipt["final"] and receipt["needs_clarification"]
+    assert Verdict(result="correct", confidence=0.9, feedback="Equivalent").receipt()["final"]
 
 
 @pytest.mark.asyncio

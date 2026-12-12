@@ -9,6 +9,7 @@ import {
   Columns3,
   CornerDownLeft,
   MessageCircle,
+  MessagesSquare,
   PenLine,
   Search,
   Settings,
@@ -70,9 +71,8 @@ export function CommandPalette({
   onSelectSession?: (sessionId: string) => void | Promise<void>
   onNewChat: () => void
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const router = useRouter()
-  const zh = i18n.language.startsWith('zh')
   const available = useCapabilityFilter()
   const { sources } = useLearningIndex(open)
   const { data: partnerData } = usePartnerNavigation(open)
@@ -95,7 +95,7 @@ export function CommandPalette({
     const q = query.trim().toLocaleLowerCase()
     const places: PaletteItem[] = [
       { id: 'new-chat', label: t('navigation.newChat'), icon: glyph(PenLine), run: onNewChat },
-      ...categories.map((item) => ({
+      ...categories.map(item => ({
         id: `category:${item.id}`,
         label: t(item.label),
         icon: glyph(item.icon),
@@ -106,8 +106,8 @@ export function CommandPalette({
         { href: '/kanban', label: 'Task Board', icon: Columns3 },
         { href: '/co-writer', label: 'Co-Writer', icon: PenLine },
       ]
-        .filter((item) => navVisibleUnderPolicy(item.href, allowedSurfaces))
-        .map((item) => ({
+        .filter(item => navVisibleUnderPolicy(item.href, allowedSurfaces))
+        .map(item => ({
           id: item.href,
           label: t(item.label),
           icon: glyph(item.icon),
@@ -117,30 +117,30 @@ export function CommandPalette({
         { groups: DASHBOARD_GROUPS, detail: t('navigation.resources') },
         { groups: PERSONALIZATION_GROUPS, detail: t('navigation.personalization') },
       ].flatMap(({ groups, detail }) =>
-        visibleGroups(groups, available).flatMap((group) =>
+        visibleGroups(groups, available).flatMap(group =>
           group.items
             .filter(
-              (row) => row.href !== '/agents' || navVisibleUnderPolicy(row.href, allowedSurfaces),
+              row => row.href !== '/agents' || navVisibleUnderPolicy(row.href, allowedSurfaces)
             )
-            .map((row) => ({
+            .map(row => ({
               id: `resource:${row.key}`,
-              label: zh ? row.title.zh : row.title.en,
+              label: t(row.title.en),
               detail,
               icon: glyph(row.icon),
               run: go(row.href),
-            })),
-        ),
+            }))
+        )
       ),
       { id: 'settings', label: t('Settings'), icon: glyph(Settings), run: go('/settings') },
     ]
     const conversations: PaletteItem[] = sessions
       .filter(
-        (session) =>
+        session =>
           !session.preferences?.archived &&
           !session.preferences?.parent_session_id &&
-          !isNoteSession(session),
+          !isNoteSession(session)
       )
-      .map((session) => ({
+      .map(session => ({
         id: `session:${session.session_id}`,
         label: displaySessionTitle(session.title, t('New conversation')),
         icon: glyph(MessageCircle),
@@ -149,7 +149,31 @@ export function CommandPalette({
             ? onSelectSession(session.session_id)
             : go(`/chat/${session.session_id}`)()),
       }))
-    const learning: PaletteItem[] = allLearningActivity(sources).map((item) => {
+    // Little Tutor threads live under their parent conversation in the
+    // sidebar, so without this group they are only discoverable from inside
+    // that conversation. The palette is the one cross-conversation index.
+    const parentsById = new Map(sessions.map(session => [session.session_id, session]))
+    const sideChats: PaletteItem[] = sessions
+      .filter(
+        session =>
+          !session.preferences?.archived &&
+          Boolean(session.preferences?.parent_session_id) &&
+          !isNoteSession(session)
+      )
+      .map(session => {
+        const parent = parentsById.get(session.preferences?.parent_session_id ?? '')
+        return {
+          id: `side-chat:${session.session_id}`,
+          label: session.title || t('Little Tutor'),
+          detail: parent?.title || t('Little Tutor'),
+          icon: glyph(MessagesSquare),
+          run: () =>
+            void (onSelectSession
+              ? onSelectSession(session.session_id)
+              : go(`/chat/${session.session_id}`)()),
+        }
+      })
+    const learning: PaletteItem[] = allLearningActivity(sources).map(item => {
       const surface = learningSurface(item.kind)
       return {
         id: `learning:${item.key}`,
@@ -160,7 +184,7 @@ export function CommandPalette({
       }
     })
     const partners: PaletteItem[] = [
-      ...partnerData.partners.map((partner) => ({
+      ...partnerData.partners.map(partner => ({
         id: `partner:${partner.partner_id}`,
         label: partner.name,
         icon: (
@@ -174,7 +198,7 @@ export function CommandPalette({
         ),
         run: go(`/partners/${encodeURIComponent(partner.partner_id)}`),
       })),
-      ...partnerData.groups.map((group) => ({
+      ...partnerData.groups.map(group => ({
         id: `group:${group.group_id}`,
         label: group.name,
         detail: t('Groups'),
@@ -184,20 +208,20 @@ export function CommandPalette({
     ]
     const pick = (items: PaletteItem[], idle: number) =>
       q
-        ? items.filter((item) => includes(`${item.label} ${item.detail ?? ''}`, q)).slice(0, 6)
+        ? items.filter(item => includes(`${item.label} ${item.detail ?? ''}`, q)).slice(0, 6)
         : items.slice(0, idle)
     return [
       { title: t('navigation.jumpTo'), items: pick(places, 1 + categories.length + 2) },
       { title: t('Conversations'), items: pick(conversations, 5) },
+      { title: t('Little Tutor'), items: pick(sideChats, q ? 6 : 3) },
       { title: t('navigation.learning'), items: pick(learning, q ? 6 : 0) },
       { title: t('navigation.partners'), items: pick(partners, q ? 6 : 0) },
-    ].filter((group) => group.items.length > 0)
+    ].filter(group => group.items.length > 0)
   }, [
     query,
     categories,
     allowedSurfaces,
     available,
-    zh,
     sessions,
     sources,
     partnerData,
@@ -207,7 +231,7 @@ export function CommandPalette({
     t,
   ])
 
-  const flat = groups.flatMap((group) => group.items)
+  const flat = groups.flatMap(group => group.items)
   const current = Math.min(activeIndex, Math.max(0, flat.length - 1))
 
   useEffect(() => {
@@ -227,7 +251,7 @@ export function CommandPalette({
   return createPortal(
     <div
       className="dt-palette-backdrop"
-      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+      onPointerDown={event => event.target === event.currentTarget && onClose()}
     >
       <div
         role="dialog"
@@ -245,11 +269,11 @@ export function CommandPalette({
             aria-controls="dt-palette-results"
             aria-activedescendant={flat[current] ? `dt-palette-${current}` : undefined}
             placeholder={t('navigation.searchEverything')}
-            onChange={(event) => {
+            onChange={event => {
               setQuery(event.target.value)
               setActiveIndex(0)
             }}
-            onKeyDown={(event) => {
+            onKeyDown={event => {
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault()
                 const step = event.key === 'ArrowDown' ? 1 : -1
@@ -265,10 +289,10 @@ export function CommandPalette({
           />
         </div>
         <div ref={listRef} id="dt-palette-results" role="listbox" className="dt-palette-results">
-          {groups.map((group) => (
+          {groups.map(group => (
             <div key={group.title} role="group" aria-label={group.title}>
               <div className="dt-palette-group">{group.title}</div>
-              {group.items.map((item) => {
+              {group.items.map(item => {
                 index += 1
                 const position = index
                 return (
@@ -309,6 +333,6 @@ export function CommandPalette({
         </div>
       </div>
     </div>,
-    document.body,
+    document.body
   )
 }

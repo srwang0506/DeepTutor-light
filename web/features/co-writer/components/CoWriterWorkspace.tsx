@@ -1188,7 +1188,7 @@ export default function CoWriterWorkspace({ docId, onBack }: CoWriterWorkspacePr
       },
       {
         id: "math",
-        icon: () => <span className="text-[11px] font-semibold leading-none">&Sigma;</span>,
+        icon: () => <span className="text-[11px] font-semibold leading-none">Σ</span>,
         title: "Math Block",
         snippet: "\n$$\na^2 + b^2 = c^2\n$$\n",
       },
@@ -1654,7 +1654,7 @@ export default function CoWriterWorkspace({ docId, onBack }: CoWriterWorkspacePr
             </>
           )}
           <span className="hidden text-xs sm:inline">
-            {wordCount} {t("words")} &middot; {charCount} {t("chars")}
+            {wordCount} {t("words")} · {charCount} {t("chars")}
           </span>
           {isSavingDoc ? (
             <span className="hidden items-center gap-1 text-[10px] text-[var(--muted-foreground)]/70 sm:inline-flex">

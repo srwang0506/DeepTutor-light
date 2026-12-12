@@ -323,9 +323,9 @@ export default function StudioTutorCompanion({
 
   const onCopy = useCallback(async (text: string) => { await copyText(text) }, [])
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-col" aria-label={t(review ? '审稿对话' : 'Paper tutor')}>
+    <section className="flex h-full min-h-0 min-w-0 flex-col" aria-label={t(review ? '审稿对话' : t('Paper tutor'))}>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <strong className="flex min-w-0 items-center gap-2 text-sm"><MessageCircle size={15} aria-hidden />{t(review ? '审稿对话' : 'Paper tutor')}</strong>
+        <strong className="flex min-w-0 items-center gap-2 text-sm"><MessageCircle size={15} aria-hidden />{t(review ? '审稿对话' : t('Paper tutor'))}</strong>
         <div className="flex min-w-0 items-center gap-1">
           {!review && !!history.length && (
             <select className="max-w-36 truncate rounded-md border border-border bg-background p-1 text-xs"
@@ -353,12 +353,12 @@ export default function StudioTutorCompanion({
         {binding.status === 'loading' && <p role="status" className="text-sm text-muted-foreground">{t('Loading...')}</p>}
         {binding.status === 'error' && (
           <InlineAlert tone="danger">
-            {t(review ? '审稿对话无法打开，原稿版本或会话归属需要重新核对。' : 'This paper discussion could not be opened.')}
+            {t(review ? '审稿对话无法打开，原稿版本或会话归属需要重新核对。' : t('This paper discussion could not be opened.'))}
             <button type="button" className="ml-2 underline" onClick={() => selectDiscussion(target.id)}>{t('Retry')}</button>
           </InlineAlert>
         )}
         {binding.status === 'ready' && !messages.length && (
-          <p className="text-sm text-muted-foreground">{t(review ? '这段对话使用本次审稿固定的原稿和审稿模式。' : 'Ask about the current page or select a passage in the paper.')}</p>
+          <p className="text-sm text-muted-foreground">{t(review ? '这段对话使用本次审稿固定的原稿和审稿模式。' : t('Ask about the current page or select a passage in the paper.'))}</p>
         )}
         {!!messages.length && (
           <ChatMessageList messages={messages} isStreaming={streaming} sessionId={boundId} language={state.language}
@@ -408,7 +408,7 @@ export default function StudioTutorCompanion({
         </div>
         {groundedRef.locator?.quote && <p className="line-clamp-2 border-l-2 border-border pl-2 text-xs text-muted-foreground" title={groundedRef.locator.quote}>{groundedRef.locator.quote}</p>}
         {submitError && <InlineAlert tone="danger">{t('Could not send this message. Please try again.')}</InlineAlert>}
-        <textarea ref={inputRef} aria-label={t(review ? '继续审稿或讨论修改' : 'Ask about this paper')} placeholder={t(review ? '继续审稿或讨论修改' : 'Ask about this paper')} rows={2}
+        <textarea ref={inputRef} aria-label={t(review ? '继续审稿或讨论修改' : t('Ask about this paper'))} placeholder={t(review ? '继续审稿或讨论修改' : t('Ask about this paper'))} rows={2}
           className="block w-full resize-y rounded-xl border border-border bg-background p-2 text-sm outline-none focus:ring-2 focus:ring-ring"
           value={draft} onChange={event => setDraft(event.target.value)} disabled={!ownsSession}
           onKeyDown={event => {

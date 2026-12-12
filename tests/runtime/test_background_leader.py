@@ -9,6 +9,35 @@ from deeptutor.runtime.coordination import MemoryCoordinator
 
 
 @pytest.mark.asyncio
+async def test_shutdown_during_start_does_not_resume_the_election_loop():
+    coordinator = MemoryCoordinator(lease_ttl_seconds=10)
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def start():
+        started.set()
+        await asyncio.sleep(0)
+
+    async def stop():
+        stopped.set()
+
+    supervisor = BackgroundLeaderSupervisor(
+        coordinator,
+        "closing",
+        start_callbacks=[start],
+        stop_callbacks=[stop],
+        election_interval_seconds=15,
+        renew_interval_seconds=5,
+    )
+    await supervisor.start()
+    await asyncio.wait_for(started.wait(), timeout=2)
+    await asyncio.wait_for(supervisor.close(), timeout=2)
+    assert stopped.is_set()
+    assert supervisor.lease is None
+    assert await coordinator.acquire_leader("next") is not None
+
+
+@pytest.mark.asyncio
 async def test_only_one_supervisor_runs_services_and_successor_takes_over() -> None:
     coordinator = MemoryCoordinator(lease_ttl_seconds=0.08)
     running: set[str] = set()

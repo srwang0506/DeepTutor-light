@@ -38,7 +38,10 @@ import {
   type ReaderActionPayload,
 } from "@/lib/reading-reader-action";
 import { scopedUrl } from "@/lib/workspace-scope";
-import { citationTargetFromHref, readingPassageHref } from "@/lib/reading-citations";
+import {
+  citationTargetFromHref,
+  readingPassageHref,
+} from "@/lib/reading-citations";
 import {
   fetchExport,
   getMaterial,
@@ -52,10 +55,21 @@ import {
 import { AnnotationList } from "./AnnotationList";
 import { AnnotationPopover, type PopoverAiAction } from "./AnnotationPopover";
 import { passagePrompts } from "@/lib/reading-passage-prompts";
-import { PdfDocumentView, type JumpRequest, type SelectionPayload } from "./PdfDocumentView";
+import {
+  PdfDocumentView,
+  type JumpRequest,
+  type SelectionPayload,
+} from "./PdfDocumentView";
 import { ReadingExtensionBar } from "./ReadingExtensionBar";
-import { useReadingActions, type ReadingActionEntry } from "./reading-actions-context";
-import { useWorkspaceMenuSection, type WorkspaceMenuItem } from "./workspace-menu-context";
+import {
+  READER_ASK_EVENT,
+  useReadingActions,
+  type ReadingActionEntry,
+} from "./reading-actions-context";
+import {
+  useWorkspaceMenuSection,
+  type WorkspaceMenuItem,
+} from "./workspace-menu-context";
 import { TextUnitView, unitLabel } from "./TextUnitView";
 import type { ReaderHeading } from "@/lib/reading-outline";
 import {
@@ -78,7 +92,10 @@ function EpubLoading() {
       aria-label={t("Loading")}
       className="flex h-full items-center justify-center"
     >
-      <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-[var(--muted-foreground)]" />
+      <Loader2
+        aria-hidden="true"
+        className="h-5 w-5 animate-spin text-[var(--muted-foreground)]"
+      />
     </div>
   );
 }
@@ -89,10 +106,13 @@ const EpubDocumentView = dynamic(
 );
 
 /** Event the reader dispatches to prefill the composer from a selection. */
-export const READER_ASK_EVENT = "dt:reader-ask";
+export { READER_ASK_EVENT } from "./reading-actions-context";
 const AUTO_JUMP_KEY = "dt.reader.autoJump";
 
-function locationEntry(material: MaterialDetail, locator: number): ReadingLocationEntry {
+function locationEntry(
+  material: MaterialDetail,
+  locator: number,
+): ReadingLocationEntry {
   return {
     materialId: material.material_id,
     locator,
@@ -208,7 +228,9 @@ export function ReaderPane({
     reportViewport,
   } = useReading();
 
-  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
+  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(
+    null,
+  );
   const [selection, setSelection] = useState<SelectionPayload | null>(null);
   // Whether the annotation popover is showing, kept apart from whether there
   // IS a selection. They used to be the same flag, and the popover dismisses
@@ -250,7 +272,8 @@ export function ReaderPane({
   } | null>(null);
   const handleEpubProgress = useCallback(
     (percentage: number | null) => {
-      if (material) setEpubPosition({ materialId: material.material_id, percentage });
+      if (material)
+        setEpubPosition({ materialId: material.material_id, percentage });
     },
     [material],
   );
@@ -259,16 +282,22 @@ export function ReaderPane({
   const [jumpMaterialId, setJumpMaterialId] = useState<string | null>(null);
   const [locationHistory, setLocationHistory] =
     useState<ReadingLocationHistory>(EMPTY_READING_HISTORY);
-  const [historySessionId, setHistorySessionId] = useState<string | null | undefined>(undefined);
+  const [historySessionId, setHistorySessionId] = useState<
+    string | null | undefined
+  >(undefined);
   const [showHistory, setShowHistory] = useState(false);
   const [showMoreTools, setShowMoreTools] = useState(false);
   const moreToolsButtonRef = useRef<HTMLButtonElement>(null);
   const moreToolsMenuRef = useRef<HTMLDivElement>(null);
-  const [unavailableMaterials, setUnavailableMaterials] = useState<Set<string>>(new Set());
+  const [unavailableMaterials, setUnavailableMaterials] = useState<Set<string>>(
+    new Set(),
+  );
 
   useEffect(() => {
     if (!showMoreTools) return;
-    moreToolsMenuRef.current?.querySelector<HTMLElement>("[role^='menuitem']")?.focus();
+    moreToolsMenuRef.current
+      ?.querySelector<HTMLElement>("[role^='menuitem']")
+      ?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -379,12 +408,16 @@ export function ReaderPane({
       }
       if (material && historyReady) {
         const pending = pendingNavigationRef.current;
-        if (pending?.materialId === material.material_id && pending.locator !== locator) {
+        if (
+          pending?.materialId === material.material_id &&
+          pending.locator !== locator
+        ) {
           return;
         }
         setLocationHistory((current) => {
           const entry = locationEntry(material, locator);
-          return current.entries[current.index]?.materialId === material.material_id
+          return current.entries[current.index]?.materialId ===
+            material.material_id
             ? replaceCurrentReadingLocation(current, entry)
             : pushReadingLocation(current, entry);
         });
@@ -436,7 +469,9 @@ export function ReaderPane({
         const opened = await openMaterial(candidate ?? entry.materialId);
         if (navigationNonce !== navigationNonceRef.current) return false;
         if (!opened) {
-          setUnavailableMaterials((current) => new Set(current).add(entry.materialId));
+          setUnavailableMaterials((current) =>
+            new Set(current).add(entry.materialId),
+          );
           pendingNavigationRef.current = null;
           return false;
         }
@@ -491,7 +526,9 @@ export function ReaderPane({
     const hadPendingNavigation = pendingNavigationRef.current !== null;
     navigationNonceRef.current += 1;
     pendingNavigationRef.current = null;
-    const restored = scopedSessionId ? loadReadingHistory(scopedSessionId) : EMPTY_READING_HISTORY;
+    const restored = scopedSessionId
+      ? loadReadingHistory(scopedSessionId)
+      : EMPTY_READING_HISTORY;
     setLocationHistory(restored);
     setUnavailableMaterials(new Set());
     setHistorySessionId(sessionId ?? null);
@@ -516,7 +553,10 @@ export function ReaderPane({
       setCurrentLocator(pending.locator);
       if (pending.mode === "push") {
         setLocationHistory((current) =>
-          pushReadingLocation(current, locationEntry(material, pending.locator)),
+          pushReadingLocation(
+            current,
+            locationEntry(material, pending.locator),
+          ),
         );
       }
       return;
@@ -524,7 +564,9 @@ export function ReaderPane({
     if (pending) return;
     setJump(null);
     setCurrentLocator(1);
-    setLocationHistory((current) => pushReadingLocation(current, locationEntry(material, 1)));
+    setLocationHistory((current) =>
+      pushReadingLocation(current, locationEntry(material, 1)),
+    );
   }, [historyReady, material]);
 
   // -- resume where the reader left off ------------------------------------
@@ -576,7 +618,10 @@ export function ReaderPane({
       if (target.materialId && target.materialId !== material?.material_id) {
         try {
           const candidate = await getMaterial(target.materialId);
-          if (target.materialRevision && candidate.revision !== target.materialRevision) {
+          if (
+            target.materialRevision &&
+            candidate.revision !== target.materialRevision
+          ) {
             setError(
               "This citation points to an older material revision that is not available in the reader.",
             );
@@ -592,7 +637,10 @@ export function ReaderPane({
           );
           return true;
         }
-      } else if (target.materialRevision && material?.revision !== target.materialRevision) {
+      } else if (
+        target.materialRevision &&
+        material?.revision !== target.materialRevision
+      ) {
         setError(
           "This citation points to an older material revision that is not available in the reader.",
         );
@@ -616,7 +664,12 @@ export function ReaderPane({
   useEffect(() => {
     const follow = () => {
       const href = window.location.hash;
-      if (!material || !citationTargetFromHref(href) || followedSource.current === href) return;
+      if (
+        !material ||
+        !citationTargetFromHref(href) ||
+        followedSource.current === href
+      )
+        return;
       followedSource.current = href;
       void navigateCitation(href);
     };
@@ -650,7 +703,8 @@ export function ReaderPane({
       if (!detail || !material) return;
       // Ignore actions aimed at a document that is no longer open — a stale
       // event replayed from an earlier turn must not move the current view.
-      if (detail.material_id && detail.material_id !== material.material_id) return;
+      if (detail.material_id && detail.material_id !== material.material_id)
+        return;
 
       if (detail.reader_action === "annotate" && detail.annotation) {
         const incoming = detail.annotation as unknown as AnnotationItem;
@@ -666,7 +720,8 @@ export function ReaderPane({
       }
     };
     window.addEventListener(READER_ACTION_EVENT, onReaderAction);
-    return () => window.removeEventListener(READER_ACTION_EVENT, onReaderAction);
+    return () =>
+      window.removeEventListener(READER_ACTION_EVENT, onReaderAction);
   }, [material, autoJump, requestJump, mergeMark, rememberExplicitLocation]);
 
   /**
@@ -717,7 +772,8 @@ export function ReaderPane({
       // Leave modified clicks to the browser — a user opening a citation in a
       // new tab is asking for the link, not for the reader to move.
       if (event.button !== 0) return;
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return;
       const element = event.target as HTMLElement | null;
       const anchor = element?.closest?.("a[href]") as HTMLAnchorElement | null;
       const citation = citationTargetFromHref(anchor?.getAttribute("href"));
@@ -733,7 +789,11 @@ export function ReaderPane({
   // -- annotations ---------------------------------------------------------
 
   const commitSelection = useCallback(
-    (kind: "highlight" | "underline" | "note" | "citation", color: AnnotationColor, note = "") => {
+    (
+      kind: "highlight" | "underline" | "note" | "citation",
+      color: AnnotationColor,
+      note = "",
+    ) => {
       if (!selection || !material) return;
       const temporaryId = `pending-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
       const now = Date.now() / 1000;
@@ -801,7 +861,8 @@ export function ReaderPane({
   // extension's own selection actions follow them and answer as cards.
   const readingActions = useReadingActions();
   const aiActions = useMemo<PopoverAiAction[] | undefined>(() => {
-    if (!readingActions || readingActions.ageMode !== "default") return undefined;
+    if (!readingActions || readingActions.ageMode !== "default")
+      return undefined;
     if (!selection || !material) return undefined;
     const target = { locator: selection.locator, selection: selectionText };
     const prompts = passagePrompts(selectionText, i18n.language, t).map(
@@ -870,11 +931,15 @@ export function ReaderPane({
     ? material?.unit_refs.find((row) => row.locator === currentLocator)?.title
     : undefined;
   const epubProgress =
-    epubPosition?.materialId === material?.material_id && epubPosition?.percentage != null
+    epubPosition?.materialId === material?.material_id &&
+    epubPosition?.percentage != null
       ? Math.round(epubPosition.percentage * 100)
       : null;
-  const bookmarkedHere = bookmarks.some((row) => row.locator === currentLocator);
-  const materialJump = material && jumpMaterialId === material.material_id ? jump : null;
+  const bookmarkedHere = bookmarks.some(
+    (row) => row.locator === currentLocator,
+  );
+  const materialJump =
+    material && jumpMaterialId === material.material_id ? jump : null;
 
   // Inside a workspace these go to the top bar's ⋯, next to the collection's
   // and the conversation's actions; standing alone, the pane keeps its own.
@@ -1018,7 +1083,9 @@ export function ReaderPane({
                   <span className="max-w-[180px] truncate">
                     {currentUnitTitle || material.title}
                   </span>
-                  {epubProgress !== null && <span>{` · ${epubProgress}%`}</span>}
+                  {epubProgress !== null && (
+                    <span>{` · ${epubProgress}%`}</span>
+                  )}
                 </>
               ) : (
                 t("{{unit}} {{n}} / {{total}}", {
@@ -1142,7 +1209,9 @@ export function ReaderPane({
                 <button
                   key={`${entry.materialId}:${entry.locator}:${index}`}
                   type="button"
-                  aria-current={index === locationHistory.index ? "location" : undefined}
+                  aria-current={
+                    index === locationHistory.index ? "location" : undefined
+                  }
                   onClick={() => selectHistoryEntry(index)}
                   className={`flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[var(--muted)] ${
                     index === locationHistory.index
@@ -1151,9 +1220,12 @@ export function ReaderPane({
                   }`}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[11.5px] font-medium">{entry.title}</span>
+                    <span className="block truncate text-[11.5px] font-medium">
+                      {entry.title}
+                    </span>
                     <span className="block truncate font-mono text-[10px] text-[var(--muted-foreground)]">
-                      {t(unitLabel(entry.source?.unit || "section"))} {entry.locator}
+                      {t(unitLabel(entry.source?.unit || "section"))}{" "}
+                      {entry.locator}
                       {unavailable ? ` · ${t("Unavailable")}` : ""}
                     </span>
                   </span>
@@ -1168,7 +1240,9 @@ export function ReaderPane({
           role="alert"
           className="flex items-start gap-2 border-b border-[color-mix(in_srgb,var(--destructive)_25%,transparent)] bg-[var(--destructive)]/[0.06] px-3 py-2"
         >
-          <p className="flex-1 text-[11.5px] leading-relaxed text-[var(--destructive)]">{notice}</p>
+          <p className="flex-1 text-[11.5px] leading-relaxed text-[var(--destructive)]">
+            {notice}
+          </p>
           <button
             type="button"
             onClick={dismissError}
@@ -1221,7 +1295,9 @@ export function ReaderPane({
               jump={materialJump}
               highlightedAnnotationId={activeAnnotationId}
               onSelection={openSelection}
-              onAnnotationClick={(annotation) => setActiveAnnotationId(annotation.annotation_id)}
+              onAnnotationClick={(annotation) =>
+                setActiveAnnotationId(annotation.annotation_id)
+              }
               onVisibleLocatorChange={handleVisibleLocator}
               onProgressChange={handleEpubProgress}
               onHeadingsChange={onHeadingsChange}
@@ -1237,7 +1313,9 @@ export function ReaderPane({
               jump={materialJump}
               highlightedAnnotationId={activeAnnotationId}
               onSelection={openSelection}
-              onAnnotationClick={(annotation) => setActiveAnnotationId(annotation.annotation_id)}
+              onAnnotationClick={(annotation) =>
+                setActiveAnnotationId(annotation.annotation_id)
+              }
               onVisibleLocatorChange={handleVisibleLocator}
             />
           ) : (
@@ -1252,7 +1330,9 @@ export function ReaderPane({
               jump={materialJump}
               highlightedAnnotationId={activeAnnotationId}
               onSelection={openSelection}
-              onAnnotationClick={(annotation) => setActiveAnnotationId(annotation.annotation_id)}
+              onAnnotationClick={(annotation) =>
+                setActiveAnnotationId(annotation.annotation_id)
+              }
               onVisibleLocatorChange={handleVisibleLocator}
               onHeadingsChange={onHeadingsChange}
               onActiveHeadingChange={onActiveHeadingChange}
@@ -1288,7 +1368,11 @@ export function ReaderPane({
             title: `${material.title} · ${unitLabel(material.unit)} ${selection.locator}`,
             url:
               scopedUrl(window.location.pathname + window.location.search) +
-              readingPassageHref(material.material_id, selection.locator, material.revision),
+              readingPassageHref(
+                material.material_id,
+                selection.locator,
+                material.revision,
+              ),
             id: `${material.material_id}:${selection.locator}`,
           }}
           onHighlight={(color) => commitSelection("highlight", color)}
@@ -1396,14 +1480,24 @@ function MenuToolButton({
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{label}</span>
-        {hint ? <span className="block text-[10.5px] leading-snug opacity-75">{hint}</span> : null}
+        {hint ? (
+          <span className="block text-[10.5px] leading-snug opacity-75">
+            {hint}
+          </span>
+        ) : null}
       </span>
     </button>
   );
 }
 
 /** The title row: in the host's bar when it offers one, else atop the pane. */
-function ReaderHead({ slot, children }: { slot: HTMLElement | null; children: ReactNode }) {
+function ReaderHead({
+  slot,
+  children,
+}: {
+  slot: HTMLElement | null;
+  children: ReactNode;
+}) {
   if (slot) return createPortal(children, slot);
   return (
     <header className="dt-reader-head flex h-11 shrink-0 items-center gap-1 px-3">

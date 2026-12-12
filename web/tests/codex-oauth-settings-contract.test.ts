@@ -85,7 +85,7 @@ test("ordinary users can edit only their owner-scoped Codex reasoning overrides"
   );
   assert.match(
     card,
-    /useStagedSettings\("codex-reasoning"/,
+    /useStagedSettings\(\s*"codex-reasoning"/,
   );
 });
 

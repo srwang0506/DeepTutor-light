@@ -191,6 +191,22 @@ async def test_transfer_requires_distinct_family_delay_and_reviewed_objective(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("result", ["correct", "incorrect", "partial"])
+async def test_uncertain_model_cannot_commit_a_grade(quiz, monkeypatch, result):
+    store, request = quiz
+    monkeypatch.setattr("deeptutor.learning.quiz.rule_verdict", lambda *_: None)
+
+    async def uncertain(*_):
+        return {"q": Verdict(result=result, confidence=0.7, feedback="Uncertain")}
+
+    monkeypatch.setattr("deeptutor.learning.quiz.judge_answers", uncertain)
+    receipt = await submit_quiz(store, request)
+    assert receipt["state"] == "ungraded"
+    assert not receipt["assessment_committed"]
+    assert await store.list_assessment_attempts("s") == []
+
+
+@pytest.mark.asyncio
 async def test_timeout_saved_ungraded_then_retry_same_submission(quiz, monkeypatch):
     store, request = quiz
     monkeypatch.setattr("deeptutor.learning.quiz.rule_verdict", lambda *_: None)
@@ -204,7 +220,7 @@ async def test_timeout_saved_ungraded_then_retry_same_submission(quiz, monkeypat
     assert await store.list_assessment_attempts("s") == []
 
     async def recovered(*_):
-        return {"q": Verdict(result="partial", confidence=0.6, feedback="One step is missing")}
+        return {"q": Verdict(result="partial", confidence=0.9, feedback="One step is missing")}
 
     monkeypatch.setattr("deeptutor.learning.quiz.judge_answers", recovered)
     receipt = await submit_quiz(store, request.model_copy(update={"retry": True}))
@@ -322,7 +338,7 @@ async def test_image_answer_is_validated_graded_and_kept_in_notebook(quiz, monke
             "data:image/png;base64,"
         )
         return {
-            "q": Verdict(result="correct", confidence=0.7, feedback="The image answer is correct")
+            "q": Verdict(result="correct", confidence=0.9, feedback="The image answer is correct")
         }
 
     monkeypatch.setattr("deeptutor.learning.quiz.judge_answers", judge)

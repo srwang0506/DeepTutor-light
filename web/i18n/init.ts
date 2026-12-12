@@ -61,9 +61,11 @@ function ensureEnglishWorkbench(): Promise<void> {
 }
 
 export async function ensureLanguage(language: AppLanguage) {
-  // Feature copy is loaded before rendering in every language, including as
-  // the English fallback for partial locales. Keep it out of the root shell.
-  await ensureEnglishWorkbench();
+  // Request both bundles in parallel on first navigation, then reuse them.
+  await Promise.all([ensureEnglishWorkbench(), ensureLocale(language)]);
+}
+
+async function ensureLocale(language: AppLanguage) {
   if (i18n.hasResourceBundle(language, "app")) return;
 
   if (language === "zh") {
@@ -72,6 +74,14 @@ export async function ensureLanguage(language: AppLanguage) {
       import("@/locales/zh/workbench.json"),
     ]);
     i18n.addResourceBundle("zh", "app", { ...core.default, ...workbench.default }, true, true);
+  }
+
+  if (language === "zh-tw") {
+    const [core, workbench] = await Promise.all([
+      import("@/locales/zh-tw/app.json"),
+      import("@/locales/zh-tw/workbench.json"),
+    ]);
+    i18n.addResourceBundle("zh-tw", "app", { ...core.default, ...workbench.default }, true, true);
   }
 
   if (language === "fr") {
@@ -111,6 +121,24 @@ export async function ensureLanguage(language: AppLanguage) {
   if (language === "tr") {
     const trApp = (await import("@/locales/tr/app.json")).default;
     i18n.addResourceBundle("tr", "app", trApp, true, true);
+  }
+  if (language === "ko") {
+    const koApp = (await import("@/locales/ko/app.json")).default;
+    i18n.addResourceBundle("ko", "app", koApp, true, true);
+  }
+  if (language === "it") {
+    const [core, workbench] = await Promise.all([
+      import("@/locales/it/app.json"),
+      import("@/locales/it/workbench.json"),
+    ]);
+    i18n.addResourceBundle("it", "app", { ...core.default, ...workbench.default }, true, true);
+  }
+  if (language === "hu") {
+    const [core, workbench] = await Promise.all([
+      import("@/locales/hu/app.json"),
+      import("@/locales/hu/workbench.json"),
+    ]);
+    i18n.addResourceBundle("hu", "app", { ...core.default, ...workbench.default }, true, true);
   }
 
 }

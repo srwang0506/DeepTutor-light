@@ -20,7 +20,19 @@ FROM ${PYTHON_IMAGE} AS study-runtime
 WORKDIR /app
 COPY requirements/study.lock.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
-COPY . /app
+# Keep the front-end source, local test fixtures and repository tooling out
+# of the runtime. The hosted target receives the standalone Next build below.
+COPY deeptutor/ ./deeptutor/
+COPY deeptutor_cli/ ./deeptutor_cli/
+COPY deployment/ ./deployment/
+COPY packages/chat-engine/ ./packages/chat-engine/
+COPY scripts/ ./scripts/
+COPY assets/ ./assets/
+COPY requirements/ ./requirements/
+COPY LICENSE THIRD_PARTY_NOTICES.md pyproject.toml build_metadata.py build_support.py ./
+# The hosted user cannot populate __pycache__ at boot. Leave pinned skill
+# trees byte-identical, including their on-disk inventory.
+RUN python -m compileall -q -x '/skills/|/tests/' deeptutor deployment
 ENV DEEPTUTOR_HOME=/runtime DEEPTUTOR_STUDY_RUNTIME=1
 EXPOSE 8001
 HEALTHCHECK --interval=20s --timeout=3s --start-period=60s CMD python -c "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8001/health/ready').status == 200"
@@ -59,6 +71,7 @@ FROM ${HOSTED_TEX_STAGE} AS hosted
 COPY --from=web /usr/local/bin/node /usr/local/bin/node
 COPY --from=backup-client /usr/bin/restic /usr/local/bin/restic
 COPY --from=web /app/web/.next-study/standalone/ /opt/deeptutor-web/
+RUN find /opt/deeptutor-web/.next-study/static -type f \( -name '*.js' -o -name '*.css' \) -size +1k -exec gzip -kf -6 {} +
 RUN install -d -o tutor -g tutor -m 0700 /opt/deeptutor-web/.next-study/cache/images \
     && chown tutor:tutor /opt/deeptutor-web/.next-study/cache
 ENV PORT=8080 PYTHONDONTWRITEBYTECODE=1 NODE_ENV=production

@@ -96,18 +96,24 @@ const MODE_DESCRIPTIONS: Record<string, string> = {
     "Entity-focused retrieval over the relevant local subgraph — fast and economical.",
   "graphrag:global":
     "Map-reduce over global community summaries — best for broad, thematic questions.",
-  "graphrag:drift": "Local retrieval with dynamic follow-ups — balances precision and coverage.",
+  "graphrag:drift":
+    "Local retrieval with dynamic follow-ups — balances precision and coverage.",
   "graphrag:basic": "Plain vector retrieval — the lightest option.",
   "lightrag:naive": "Plain vector retrieval, without the knowledge graph.",
   "lightrag:local": "Local context focused on the most relevant entities.",
   "lightrag:global": "Theme-level retrieval over global relationships.",
-  "lightrag:hybrid": "Combines local and global retrieval — a solid general default.",
+  "lightrag:hybrid":
+    "Combines local and global retrieval — a solid general default.",
   "lightrag:mix": "Fuses knowledge-graph and vector retrieval.",
-  "lightrag-server:naive": "Plain vector retrieval, without the knowledge graph.",
-  "lightrag-server:local": "Local context focused on the most relevant entities.",
+  "lightrag-server:naive":
+    "Plain vector retrieval, without the knowledge graph.",
+  "lightrag-server:local":
+    "Local context focused on the most relevant entities.",
   "lightrag-server:global": "Theme-level retrieval over global relationships.",
-  "lightrag-server:hybrid": "Combines local and global retrieval — a solid general default.",
-  "lightrag-server:mix": "Fuses knowledge-graph and vector retrieval — the server's default.",
+  "lightrag-server:hybrid":
+    "Combines local and global retrieval — a solid general default.",
+  "lightrag-server:mix":
+    "Fuses knowledge-graph and vector retrieval — the server's default.",
 };
 
 // Model kinds each engine needs (for the in-place pickers). "vision" isn't a
@@ -212,7 +218,9 @@ function CopyableCommand({ command }: { command: string }) {
   const [outcome, setOutcome] = useState<"idle" | "copied" | "failed">("idle");
   return (
     <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--muted)]/40 px-3 py-2">
-      <code className="truncate font-mono text-[12px] text-[var(--foreground)]">{command}</code>
+      <code className="truncate font-mono text-[12px] text-[var(--foreground)]">
+        {command}
+      </code>
       <button
         type="button"
         onClick={() => {
@@ -228,7 +236,11 @@ function CopyableCommand({ command }: { command: string }) {
         }}
         className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
       >
-        {outcome === "copied" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+        {outcome === "copied" ? (
+          <Check className="h-3 w-3" />
+        ) : (
+          <Copy className="h-3 w-3" />
+        )}
         {outcome === "copied"
           ? t("Copied")
           : outcome === "failed"
@@ -259,7 +271,9 @@ function NumberField({
 }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[12px] font-medium text-[var(--foreground)]">{label}</span>
+      <span className="text-[12px] font-medium text-[var(--foreground)]">
+        {label}
+      </span>
       <input
         type="number"
         min={min}
@@ -269,7 +283,11 @@ function NumberField({
         onChange={(e) => onChange(Number(e.target.value))}
         className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-1.5 text-[13px] text-[var(--foreground)] outline-none transition-colors focus:border-[var(--foreground)]/25 disabled:opacity-50"
       />
-      {hint && <span className="text-[11px] text-[var(--muted-foreground)]">{hint}</span>}
+      {hint && (
+        <span className="text-[11px] text-[var(--muted-foreground)]">
+          {hint}
+        </span>
+      )}
     </label>
   );
 }
@@ -289,7 +307,9 @@ function TextField({
 }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[12px] font-medium text-[var(--foreground)]">{label}</span>
+      <span className="text-[12px] font-medium text-[var(--foreground)]">
+        {label}
+      </span>
       <input
         type="text"
         value={value}
@@ -297,7 +317,11 @@ function TextField({
         onChange={(e) => onChange(e.target.value)}
         className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-1.5 text-[13px] text-[var(--foreground)] outline-none transition-colors focus:border-[var(--foreground)]/25"
       />
-      {hint && <span className="text-[11px] text-[var(--muted-foreground)]">{hint}</span>}
+      {hint && (
+        <span className="text-[11px] text-[var(--muted-foreground)]">
+          {hint}
+        </span>
+      )}
     </label>
   );
 }
@@ -313,7 +337,9 @@ function ModeSelector({
 }) {
   const { t } = useTranslation();
   const modes = useMemo(() => provider.modes ?? [], [provider.modes]);
-  const [selected, setSelected] = useState(provider.default_mode || modes[0] || "");
+  const [selected, setSelected] = useState(
+    provider.default_mode || modes[0] || "",
+  );
   const [pending, setPending] = useState<string | null>(null);
 
   const [derivedInputs0, setDerivedInputs0] = useState<readonly unknown[]>([]);
@@ -399,7 +425,9 @@ export function LlamaIndexForm({
         setLoaded(cfg);
         setForm(cfg);
       })
-      .catch((err) => onError(err instanceof Error ? err.message : String(err)));
+      .catch((err) =>
+        onError(err instanceof Error ? err.message : String(err)),
+      );
     return () => {
       cancelled = true;
     };
@@ -441,7 +469,8 @@ export function LlamaIndexForm({
         chunk_size: form.chunk_size,
         chunk_overlap: form.chunk_overlap,
         image_description_concurrency: form.image_description_concurrency,
-        image_description_timeout_seconds: form.image_description_timeout_seconds,
+        image_description_timeout_seconds:
+          form.image_description_timeout_seconds,
       });
       setLoaded(next);
       setForm(next);
@@ -508,7 +537,9 @@ export function LlamaIndexForm({
                   <span className="font-mono text-[12.5px] font-medium text-[var(--foreground)]">
                     {p.id}
                   </span>
-                  {active && <Check className="h-3.5 w-3.5 text-[var(--primary)]" />}
+                  {active && (
+                    <Check className="h-3.5 w-3.5 text-[var(--primary)]" />
+                  )}
                 </div>
                 <span className="text-[11.5px] leading-snug text-[var(--muted-foreground)]">
                   {t(p.desc)}
@@ -551,7 +582,9 @@ export function LlamaIndexForm({
       {/* Reranking */}
       <div>
         <div className="mb-2 flex items-baseline justify-between gap-2">
-          <span className="text-[12px] font-medium text-[var(--foreground)]">{t("Reranking")}</span>
+          <span className="text-[12px] font-medium text-[var(--foreground)]">
+            {t("Reranking")}
+          </span>
           <span className="text-[11px] text-[var(--muted-foreground)]">
             {t("Applies on the next query")}
           </span>
@@ -604,7 +637,9 @@ export function LlamaIndexForm({
                   <span className="font-mono text-[12.5px] font-medium text-[var(--foreground)]">
                     {indexType.id}
                   </span>
-                  {active && <Check className="h-3.5 w-3.5 text-[var(--primary)]" />}
+                  {active && (
+                    <Check className="h-3.5 w-3.5 text-[var(--primary)]" />
+                  )}
                 </div>
                 <span className="text-[11.5px] leading-snug text-[var(--muted-foreground)]">
                   {t(indexType.desc)}
@@ -643,7 +678,9 @@ export function LlamaIndexForm({
       {/* Chunking */}
       <div>
         <div className="mb-2 flex items-baseline justify-between gap-2">
-          <span className="text-[12px] font-medium text-[var(--foreground)]">{t("Chunking")}</span>
+          <span className="text-[12px] font-medium text-[var(--foreground)]">
+            {t("Chunking")}
+          </span>
           <span className="text-[11px] text-[var(--muted-foreground)]">
             {t("Applies on the next re-index")}
           </span>
@@ -732,7 +769,9 @@ export function ImaForm({
         setConfig(cfg);
         setClientId(cfg.client_id || "");
       })
-      .catch((err) => onError(err instanceof Error ? err.message : String(err)));
+      .catch((err) =>
+        onError(err instanceof Error ? err.message : String(err)),
+      );
     return () => {
       cancelled = true;
     };
@@ -789,7 +828,9 @@ export function ImaForm({
           disabled={saving}
           autoComplete="off"
           placeholder={
-            keySet ? t("•••••••• (configured — leave blank to keep)") : t("Enter your IMA API key")
+            keySet
+              ? t("•••••••• (configured — leave blank to keep)")
+              : t("Enter your IMA API key")
           }
           className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[13px] text-[var(--foreground)] outline-none transition-colors focus:border-[var(--foreground)]/25 disabled:opacity-50"
         />
@@ -880,8 +921,14 @@ function ToggleField({
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="flex flex-col">
-        <span className="text-[12px] font-medium text-[var(--foreground)]">{label}</span>
-        {hint && <span className="text-[11px] text-[var(--muted-foreground)]">{hint}</span>}
+        <span className="text-[12px] font-medium text-[var(--foreground)]">
+          {label}
+        </span>
+        {hint && (
+          <span className="text-[11px] text-[var(--muted-foreground)]">
+            {hint}
+          </span>
+        )}
       </div>
       <button
         type="button"
@@ -930,7 +977,10 @@ function SaveButton({
 }
 
 /** Shared loader + dirty-tracking scaffold for the small engine config forms. */
-function useEngineForm<T>(load: () => Promise<T>, onError: (m: string) => void) {
+function useEngineForm<T>(
+  load: () => Promise<T>,
+  onError: (m: string) => void,
+) {
   const [loaded, setLoaded] = useState<T | null>(null);
   const [form, setForm] = useState<T | null>(null);
   const [saving, setSaving] = useState(false);
@@ -943,7 +993,9 @@ function useEngineForm<T>(load: () => Promise<T>, onError: (m: string) => void) 
         setLoaded(cfg);
         setForm(cfg);
       })
-      .catch((err) => onError(err instanceof Error ? err.message : String(err)));
+      .catch((err) =>
+        onError(err instanceof Error ? err.message : String(err)),
+      );
     return () => {
       cancelled = true;
     };
@@ -954,7 +1006,8 @@ function useEngineForm<T>(load: () => Promise<T>, onError: (m: string) => void) 
     () => !!form && !!loaded && JSON.stringify(form) !== JSON.stringify(loaded),
     [form, loaded],
   );
-  const patch = (p: Partial<T>) => setForm((prev) => (prev ? { ...prev, ...p } : prev));
+  const patch = (p: Partial<T>) =>
+    setForm((prev) => (prev ? { ...prev, ...p } : prev));
   return { loaded, form, setLoaded, setForm, saving, setSaving, dirty, patch };
 }
 
@@ -969,7 +1022,10 @@ export function GraphRagForm({
 }) {
   const { t } = useTranslation();
   const { form, setLoaded, setForm, saving, setSaving, dirty, patch } =
-    useEngineForm<GraphRagConfig>(() => getGraphRagConfig({ force: true }), onError);
+    useEngineForm<GraphRagConfig>(
+      () => getGraphRagConfig({ force: true }),
+      onError,
+    );
 
   if (!form) return <FormSkeleton />;
 
@@ -1031,7 +1087,10 @@ export function LightRagForm({
   const auth = useAuthStatus();
   const canEdit = auth.statusAvailable && (!auth.enabled || auth.isAdmin);
   const { form, setLoaded, setForm, saving, setSaving, dirty, patch } =
-    useEngineForm<LightRagConfig>(() => getLightRagConfig({ force: true }), onError);
+    useEngineForm<LightRagConfig>(
+      () => getLightRagConfig({ force: true }),
+      onError,
+    );
 
   if (!form) return <FormSkeleton />;
   const save = async () => {
@@ -1083,7 +1142,9 @@ export function LightRagForm({
           build — the divider and note keep that from surprising anyone. */}
       <div className="space-y-4 border-t border-[var(--border)] pt-4">
         <div className="space-y-0.5">
-          <div className="text-[12px] font-medium text-[var(--foreground)]">{t("Indexing")}</div>
+          <div className="text-[12px] font-medium text-[var(--foreground)]">
+            {t("Indexing")}
+          </div>
           <div className="text-[11px] text-[var(--muted-foreground)]">
             {t("Applies the next time a knowledge base is built or rebuilt.")}
           </div>
@@ -1132,14 +1193,22 @@ export function LightRagModelsForm({
   const catalog = useLLMOptions(getLightRagModelOptions);
   const auth = useAuthStatus();
   const canEdit = auth.statusAvailable && (!auth.enabled || auth.isAdmin);
-  const { form, setLoaded, setForm, saving, setSaving, dirty, patch } =
-    useEngineForm<LightRagConfig>(() => getLightRagConfig({ force: true }), onError);
+  const { loaded, form, setLoaded, setForm, saving, setSaving, dirty, patch } =
+    useEngineForm<LightRagConfig>(
+      () => getLightRagConfig({ force: true }),
+      onError,
+    );
 
   if (!form) return <FormSkeleton />;
-  const legacyBase = selectionFromLightRagDefault(catalog.options, form, catalog.activeDefault);
+  const legacyBase = selectionFromLightRagDefault(
+    catalog.options,
+    form,
+    catalog.activeDefault,
+  );
   const legacyOption = catalog.options.find(
     (option) =>
-      option.profile_id === legacyBase?.profile_id && option.model_id === legacyBase?.model_id,
+      option.profile_id === legacyBase?.profile_id &&
+      option.model_id === legacyBase?.model_id,
   );
   const roleModels =
     form.role_models ??
@@ -1150,16 +1219,27 @@ export function LightRagModelsForm({
           form.llm_model_max_async,
         )
       : null);
-  const validationError = roleModelsValidationError(roleModels, catalog.options);
+  const rerankerChanged = form.reranker_model !== loaded?.reranker_model;
+  // A reranker-only edit preserves saved roles and legacy chat-model inheritance.
+  const keepSavedRoles =
+    rerankerChanged &&
+    form.role_models === loaded?.role_models &&
+    (form.version === 1 || !!form.role_models);
+  const validationError = keepSavedRoles
+    ? null
+    : roleModelsValidationError(roleModels, catalog.options);
 
   const save = async () => {
-    if (!roleModels) {
-      onError(t("Choose a LightRAG base model before saving."));
+    if (validationError) {
+      onError(t(validationError));
       return;
     }
     setSaving(true);
     try {
-      const next = await updateLightRagConfig({ role_models: roleModels });
+      const updates: Partial<LightRagConfig> = {};
+      if (rerankerChanged) updates.reranker_model = form.reranker_model;
+      if (!keepSavedRoles && roleModels) updates.role_models = roleModels;
+      const next = await updateLightRagConfig(updates);
       setLoaded(next);
       setForm(next);
       onChanged();
@@ -1189,12 +1269,23 @@ export function LightRagModelsForm({
         disabled={saving}
         onChange={(role_models) => patch({ role_models })}
       />
+      <TextField
+        label={t("Reranker model")}
+        hint={t(
+          "Leave empty to disable. Example: BAAI/bge-reranker-base. Requires the optional rag-rerank extra.",
+        )}
+        value={form.reranker_model ?? ""}
+        maxLength={200}
+        onChange={(reranker_model) => patch({ reranker_model })}
+      />
       <p className="text-xs text-[var(--muted-foreground)]">
         {t(
           "KEYWORD and QUERY apply to subsequent queries. EXTRACT and VLM apply to new or fully rebuilt indexes; published indexes keep their pinned models.",
         )}
       </p>
-      {validationError && <p className="text-xs text-red-600">{t(validationError)}</p>}
+      {validationError && (
+        <p className="text-xs text-red-600">{t(validationError)}</p>
+      )}
       <SaveButton
         dirty={dirty || (!form.role_models && roleModels !== null)}
         saving={saving}
@@ -1230,7 +1321,9 @@ function LightRagServerForm({
         setLoaded(config);
         setServerUrl(config.server_url);
       })
-      .catch((err) => onError(err instanceof Error ? err.message : String(err)));
+      .catch((err) =>
+        onError(err instanceof Error ? err.message : String(err)),
+      );
     return () => {
       cancelled = true;
     };
@@ -1348,7 +1441,9 @@ function LightRagServerForm({
             <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           )}
           <span>
-            {probe.ok ? t("Connected to LightRAG server") : probe.error || t("Could not connect")}
+            {probe.ok
+              ? t("Connected to LightRAG server")
+              : probe.error || t("Could not connect")}
           </span>
         </div>
       )}
@@ -1393,15 +1488,20 @@ function ModelsSection({
   onError: (message: string) => void;
 }) {
   const { t } = useTranslation();
-  const kinds = useMemo(() => ENGINE_MODEL_KINDS[providerId] ?? [], [providerId]);
-  const [data, setData] = useKeyedState<ModelOptionsByKind | null>(providerId, null);
+  const kinds = useMemo(
+    () => ENGINE_MODEL_KINDS[providerId] ?? [],
+    [providerId],
+  );
+  const [data, setData] = useKeyedState<ModelOptionsByKind | null>(
+    providerId,
+    null,
+  );
   const [failed, setFailed] = useKeyedState(providerId, false);
   const [busyKind, setBusyKind] = useState<string | null>(null);
   const [testingKind, setTestingKind] = useState<string | null>(null);
-  const [draftSelections, setDraftSelections] = useKeyedState<Record<string, string>>(
-    providerId,
-    {},
-  );
+  const [draftSelections, setDraftSelections] = useKeyedState<
+    Record<string, string>
+  >(providerId, {});
   const [compatibility, setCompatibility] = useKeyedState<{
     testedKey: string;
     result: GraphRagModelCompatibility;
@@ -1479,7 +1579,9 @@ function ModelsSection({
             const hasOptions = (entry?.options.length ?? 0) > 0;
             const isGraphRagChat = providerId === "graphrag" && kind === "llm";
             const visibleCompatibility =
-              isGraphRagChat && compatibility?.testedKey === value ? compatibility.result : null;
+              isGraphRagChat && compatibility?.testedKey === value
+                ? compatibility.result
+                : null;
             const canApply = canApplyGraphRagModelCandidate({
               activeKey,
               candidateKey: value,
@@ -1548,7 +1650,11 @@ function ModelsSection({
                         ) : (
                           <ShieldCheck className="h-3.5 w-3.5" />
                         )}
-                        {t(testingKind === kind ? "Testing compatibility…" : "Test compatibility")}
+                        {t(
+                          testingKind === kind
+                            ? "Testing compatibility…"
+                            : "Test compatibility",
+                        )}
                       </button>
                       {canApply && (
                         <button
@@ -1601,7 +1707,9 @@ function ModelsSection({
                                   : "Compatibility could not be verified",
                             )}
                           </p>
-                          <p className="mt-0.5 opacity-90">{t(visibleCompatibility.message)}</p>
+                          <p className="mt-0.5 opacity-90">
+                            {t(visibleCompatibility.message)}
+                          </p>
                         </div>
                       </div>
                     )}
@@ -1609,7 +1717,9 @@ function ModelsSection({
                 )}
                 {kind === "llm" && providerId === "lightrag" && (
                   <span className="text-[11px] text-[var(--muted-foreground)]">
-                    {t("Multimodal documents need a vision-capable chat model.")}
+                    {t(
+                      "Multimodal documents need a vision-capable chat model.",
+                    )}
                   </span>
                 )}
               </div>
@@ -1657,7 +1767,9 @@ function CheckRow({
           </span>
         )}
         {detail && (
-          <div className="text-[11px] leading-snug text-[var(--muted-foreground)]">{t(detail)}</div>
+          <div className="text-[11px] leading-snug text-[var(--muted-foreground)]">
+            {t(detail)}
+          </div>
         )}
       </div>
     </li>
@@ -1801,7 +1913,11 @@ export default function EngineDetail({
 
         {/* Header */}
         <div className="flex items-start gap-3">
-          <KnowledgeEngineIcon engine={provider.id} size={38} className="mt-0.5" />
+          <KnowledgeEngineIcon
+            engine={provider.id}
+            size={38}
+            className="mt-0.5"
+          />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-serif text-[20px] font-semibold tracking-tight text-[var(--foreground)]">
@@ -1834,7 +1950,9 @@ export default function EngineDetail({
         {hasModes && (
           <Section label={t("Retrieval mode")} icon={Workflow}>
             <p className="-mt-1 mb-3 text-[11.5px] leading-snug text-[var(--muted-foreground)]">
-              {t("The default for new searches. A knowledge base can still override it per-KB.")}
+              {t(
+                "The default for new searches. A knowledge base can still override it per-KB.",
+              )}
             </p>
             <ModeSelector provider={provider} onSelectMode={onSelectMode} />
           </Section>
@@ -1876,10 +1994,17 @@ export default function EngineDetail({
         )}
 
         {/* Models — in-place pickers for the kinds this engine needs */}
-        <ModelsSection providerId={provider.id} onChanged={onChanged} onError={onError} />
+        <ModelsSection
+          providerId={provider.id}
+          onChanged={onChanged}
+          onError={onError}
+        />
 
         {/* Knowledge bases on this engine */}
-        <Section label={`${t("Knowledge bases")} · ${engineKbs.length}`} icon={Database}>
+        <Section
+          label={`${t("Knowledge bases")} · ${engineKbs.length}`}
+          icon={Database}
+        >
           {engineKbs.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-[12px] text-[var(--muted-foreground)]">
               {t("No knowledge bases use this engine yet.")}
@@ -1902,7 +2027,9 @@ export default function EngineDetail({
                       <KnowledgeEngineIcon engine={provider.id} size={24} />
                       <span
                         className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
-                          ready ? "bg-emerald-500" : "bg-[var(--muted-foreground)]"
+                          ready
+                            ? "bg-emerald-500"
+                            : "bg-[var(--muted-foreground)]"
                         }`}
                       />
                       <span className="truncate text-[13px] font-medium text-[var(--foreground)]">

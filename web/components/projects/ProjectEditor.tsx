@@ -63,20 +63,20 @@ export default function ProjectEditor({
   return (
     <Dialog
       open
-      title={project ? (zh ? '项目设置' : 'Project settings') : zh ? '新建项目' : 'New project'}
+      title={project ? (zh ? '项目设置' : t('Project settings')) : zh ? '新建项目' : t('New project')}
       description={
         zh
           ? '会话、资料、任务和新记忆都留在这里。'
-          : 'Conversations, materials, tasks and new memories stay here.'
+          : t('Conversations, materials, tasks and new memories stay here.')
       }
       onClose={onClose}
       busy={busy}
       size="lg"
-      closeLabel={zh ? '关闭' : 'Close'}
+      closeLabel={zh ? '关闭' : t('Close')}
       footer={
         <>
           <button className="project-button" onClick={onClose} disabled={busy}>
-            {zh ? '取消' : 'Cancel'}
+            {zh ? '取消' : t('Cancel')}
           </button>
           <button
             className="project-button primary"
@@ -86,37 +86,37 @@ export default function ProjectEditor({
             {busy
               ? zh
                 ? '正在保存…'
-                : 'Saving…'
+                : t('Saving…')
               : project
                 ? zh
                   ? '保存设置'
-                  : 'Save changes'
+                  : t('Save changes')
                 : zh
                   ? '创建项目'
-                  : 'Create project'}
+                  : t('Create project')}
           </button>
         </>
       }
     >
       <div className="project-editor">
         <label>
-          {zh ? '项目名称' : 'Project name'}
+          {zh ? '项目名称' : t('Project name')}
           <input
             data-autofocus
             value={project?.kind === 'general' ? workspaceLabel(project, zh) : name}
             onChange={e => setName(e.target.value)}
             maxLength={100}
             disabled={project?.kind === 'general'}
-            placeholder={zh ? '例如：数据结构与算法' : 'e.g. Human–object interaction'}
+            placeholder={zh ? '例如：数据结构与算法' : t('e.g. Human–object interaction')}
           />
         </label>
-        <div className="project-colors" role="group" aria-label={zh ? '项目颜色' : 'Project color'}>
+        <div className="project-colors" role="group" aria-label={zh ? '项目颜色' : t('Project color')}>
           {colors.map((c, i) => (
             <button
               key={c}
               type="button"
               style={{ backgroundColor: c }}
-              aria-label={`${zh ? '颜色' : 'Color'} ${i + 1}`}
+              aria-label={`${zh ? '颜色' : t('Color')} ${i + 1}`}
               aria-pressed={color === c}
               onClick={() => setColor(c)}
             >
@@ -125,7 +125,7 @@ export default function ProjectEditor({
           ))}
         </div>
         <label>
-          {zh ? '一句话描述' : 'Description'}
+          {zh ? '一句话描述' : t('Description')}
           <input
             value={description}
             onChange={e => setDescription(e.target.value)}
@@ -133,7 +133,7 @@ export default function ProjectEditor({
             placeholder={
               zh
                 ? '这个项目里，你想探索或完成什么？'
-                : 'What would you like to explore or accomplish?'
+                : t('What would you like to explore or accomplish?')
             }
           />
         </label>
@@ -142,25 +142,25 @@ export default function ProjectEditor({
             <Layers3 size={19} />
             <div>
               <h3 id="project-memory-heading">
-                {zh ? '这个项目可以参考哪些记忆？' : 'Which memories can this project use?'}
+                {zh ? '这个项目可以参考哪些记忆？' : t('Which memories can this project use?')}
               </h3>
               <p>
                 {zh
                   ? '本项目始终可用。其他项目由你选择，随时可以更改。'
-                  : 'Its own memory is always available. Choose any other sources below.'}
+                  : t('Its own memory is always available. Choose any other sources below.')}
               </p>
             </div>
           </div>
           <div className="project-local-memory">
             <LockKeyhole size={15} />
-            <span>{zh ? '本项目记忆' : 'This project’s memory'}</span>
-            <span>{zh ? '独立保存 · 始终可用' : 'Separate · always available'}</span>
+            <span>{zh ? '本项目记忆' : t('This project’s memory')}</span>
+            <span>{zh ? '独立保存 · 始终可用' : t('Separate · always available')}</span>
             <Check size={15} />
           </div>
           {choices.length > 4 && (
             <input
-              aria-label={zh ? '搜索记忆来源' : 'Find memory sources'}
-              placeholder={zh ? '查找项目…' : 'Find a project…'}
+              aria-label={zh ? '搜索记忆来源' : t('Find memory sources')}
+              placeholder={zh ? '查找项目…' : t('Find a project…')}
               value={filter}
               onChange={e => setFilter(e.target.value)}
             />
@@ -192,15 +192,15 @@ export default function ProjectEditor({
                         {!enabled
                           ? zh
                             ? '来源暂停，可移除选择'
-                            : 'Unavailable · remove to update'
+                            : t('Unavailable · remove to update')
                           : row.description ||
                             (row.kind === 'general'
                               ? zh
                                 ? '通用聊天与日常交互'
-                                : 'Everyday conversations'
+                                : t('Everyday conversations')
                               : zh
                                 ? '记忆、历史会话与任务'
-                                : 'Memory, conversations and tasks')}
+                                : t('Memory, conversations and tasks'))}
                       </small>
                     </span>
                     <ArrowUpRight size={14} />
@@ -210,23 +210,23 @@ export default function ProjectEditor({
           </div>
           {sources.length > 0 && (
             <button type="button" className="project-text-button" onClick={() => setSources([])}>
-              {zh ? '取消所有外部来源' : 'Clear external sources'}
+              {zh ? '取消所有外部来源' : t('Clear external sources')}
             </button>
           )}
           <p className="project-picker-foot">
             {sources.length
               ? zh
                 ? `已选择 ${sources.length} 个外部来源 · 仅按需引用，不会复制或回写`
-                : `${sources.length} external sources · recalled as needed, never copied or written back`
+                : t("{{value1}} external sources · recalled as needed, never copied or written back", { value1: sources.length })
               : zh
                 ? '仅使用本项目记忆，保持完全独立。'
-                : 'Only this project’s memory. Fully independent.'}
+                : t('Only this project’s memory. Fully independent.')}
           </p>
         </section>
         <details className="project-advanced">
-          <summary>{zh ? '项目指令与引用权限' : 'Instructions & sharing preferences'}</summary>
+          <summary>{zh ? '项目指令与引用权限' : t('Instructions & sharing preferences')}</summary>
           <label>
-            {zh ? '项目指令' : 'Project instructions'}
+            {zh ? '项目指令' : t('Project instructions')}
             <textarea
               value={instructions}
               onChange={e => setInstructions(e.target.value)}
@@ -235,7 +235,7 @@ export default function ProjectEditor({
               placeholder={
                 zh
                   ? '例如：先讲直觉，再给出算法、复杂度和一道练习。'
-                  : 'How should the assistant work in this project?'
+                  : t('How should the assistant work in this project?')
               }
             />
           </label>
@@ -248,12 +248,12 @@ export default function ProjectEditor({
             <span>
               {zh
                 ? '允许我的其他项目将此项目选为记忆来源'
-                : 'Allow my other projects to select this as a memory source'}
+                : t('Allow my other projects to select this as a memory source')}
             </span>
           </label>
         </details>
         {sources.length > 24 && (
-          <p role="alert">{zh ? '最多选择 24 个来源。' : 'Choose up to 24 sources.'}</p>
+          <p role="alert">{zh ? '最多选择 24 个来源。' : t('Choose up to 24 sources.')}</p>
         )}
         {error && (
           <p className="project-error" role="alert">

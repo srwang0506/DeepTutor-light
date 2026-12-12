@@ -12,10 +12,11 @@ import { useLayoutEffect } from "react";
  * the same retraction rules as chat.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PartnerTaskEditor } from "./PartnerTaskEditor";
 import dynamic from "next/dynamic";
-import { Paperclip } from "lucide-react";
+import { ChevronDown, Clock3, Paperclip } from "lucide-react";
 import { wsUrl } from "@/lib/api";
 import {
   archivePartnerSession,
@@ -49,9 +50,12 @@ import {
 } from "@/components/partners/PartnerComposer";
 import PartnerAvatar from "@/components/partners/PartnerAvatar";
 
-const AssistantResponse = dynamic(() => import("@/components/common/AssistantResponse"), {
-  ssr: false,
-});
+const AssistantResponse = dynamic(
+  () => import("@/components/common/AssistantResponse"),
+  {
+    ssr: false,
+  },
+);
 
 interface ChatMsg {
   role: "user" | "assistant";
@@ -63,6 +67,10 @@ interface ChatMsg {
   events?: StreamEvent[];
   error?: boolean;
   optimisticId?: number;
+  scheduledTrigger?: boolean;
+  scheduledDescription?: string;
+  scheduledJobId?: string;
+  messageTime?: string;
 }
 
 interface ExternalDraft {
@@ -101,7 +109,9 @@ const CLIENT_COMMANDS = new Set([
   "/stop",
 ]);
 
-function parseClientCommand(content: string): { command: string; arg: string } | null {
+function parseClientCommand(
+  content: string,
+): { command: string; arg: string } | null {
   const trimmed = content.trim();
   if (!trimmed.startsWith("/")) return null;
   const [head, ...rest] = trimmed.split(/\s+/);
@@ -115,7 +125,9 @@ function normalizeHistoryEvents(value: unknown): StreamEvent[] | undefined {
   return value as StreamEvent[];
 }
 
-function normalizeHistoryAttachments(value: unknown): PartnerMessageAttachment[] {
+function normalizeHistoryAttachments(
+  value: unknown,
+): PartnerMessageAttachment[] {
   if (!Array.isArray(value)) return [];
   return value
     .map((item): PartnerMessageAttachment | null => {
@@ -137,10 +149,14 @@ function normalizeHistoryAttachments(value: unknown): PartnerMessageAttachment[]
         url: typeof obj.url === "string" ? obj.url : undefined,
         generated: Boolean(obj.generated),
         origin: obj.origin === "workspace" ? "workspace" : undefined,
-        workspaceId: typeof obj.workspace_id === "string" ? obj.workspace_id : undefined,
+        workspaceId:
+          typeof obj.workspace_id === "string" ? obj.workspace_id : undefined,
         workspaceItemId:
-          typeof obj.workspace_item_id === "string" ? obj.workspace_item_id : undefined,
-        relativePath: typeof obj.relative_path === "string" ? obj.relative_path : undefined,
+          typeof obj.workspace_item_id === "string"
+            ? obj.workspace_item_id
+            : undefined,
+        relativePath:
+          typeof obj.relative_path === "string" ? obj.relative_path : undefined,
         sha256: typeof obj.sha256 === "string" ? obj.sha256 : undefined,
         title: typeof obj.title === "string" ? obj.title : undefined,
         caption: typeof obj.caption === "string" ? obj.caption : undefined,
@@ -149,7 +165,9 @@ function normalizeHistoryAttachments(value: unknown): PartnerMessageAttachment[]
     .filter((item): item is PartnerMessageAttachment => item !== null);
 }
 
-function workspaceAttachments(attachments?: PartnerMessageAttachment[]): MessageAttachment[] {
+function workspaceAttachments(
+  attachments?: PartnerMessageAttachment[],
+): MessageAttachment[] {
   return (attachments ?? []).map((attachment) => ({
     type: attachment.type,
     filename: attachment.filename,
@@ -184,19 +202,129 @@ function PartnerGeneratedFiles({
       {unlinked.map((file) => (
         <InlineFileCard
           key={file.url || file.relative_path || file.filename}
-          name={file.origin === "workspace" ? file.relative_path || "" : file.filename || ""}
+          name={
+            file.origin === "workspace"
+              ? file.relative_path || ""
+              : file.filename || ""
+          }
         />
       ))}
     </div>
   );
 }
 
+function scheduledDescription(
+  message: PartnerHistoryMessage,
+): string | undefined {
+  if (message.role !== "user" || message.sender_id !== "cron") return;
+  const saved = message.metadata?.scheduled_description;
+  if (typeof saved === "string") return saved.trim();
+
+  // Older partner turns stored the reminder inside the scheduler envelope.
+  const marker = "\n\nReminder: ";
+  const offset = message.content.indexOf(marker);
+  if (
+    offset >= 0 &&
+    message.content.startsWith("The scheduled time has arrived.")
+  ) {
+    return message.content.slice(offset + marker.length).trim();
+  }
+}
+
+function ScheduledTrigger({
+  description,
+  onEdit,
+}: {
+  description?: string;
+  onEdit?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const preview = useRef<HTMLParagraphElement>(null);
+  const previewId = useId();
+
+  useEffect(() => {
+    const node = preview.current;
+    if (!node) return;
+    const measure = () => {
+      const lineHeight = parseFloat(getComputedStyle(node).lineHeight);
+      setOverflows(node.scrollHeight > 2 * lineHeight + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [description]);
+
+  return (
+    <div className="flex flex-col items-end gap-1.5">
+      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+        <Clock3 size={13} aria-hidden="true" />
+        {onEdit ? (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={onEdit}
+            className="cursor-pointer rounded-sm hover:underline focus:outline-none focus-visible:underline"
+          >
+            {t("{{task}} triggered", { task: t("Scheduled task") })}
+          </button>
+        ) : (
+          t("{{task}} triggered", { task: t("Scheduled task") })
+        )}
+      </span>
+      {description && (
+        <div className="max-w-[90%] rounded-2xl bg-[color-mix(in_srgb,#4099ef_12%,var(--background))] px-4 py-2.5 text-sm leading-6 text-foreground sm:max-w-[75%]">
+          <p
+            ref={preview}
+            id={previewId}
+            className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${expanded ? "" : "line-clamp-2"}`}
+          >
+            {description}
+          </p>
+          {overflows && (
+            <button
+              type="button"
+              aria-controls={previewId}
+              aria-expanded={expanded}
+              onClick={() => setExpanded((value) => !value)}
+              className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-sm font-medium hover:underline focus:outline-none focus-visible:bg-[var(--accent)] focus-visible:underline"
+            >
+              {expanded
+                ? t("Show less")
+                : t("Show more", { context: "scheduledTask" })}
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className={expanded ? "rotate-180" : ""}
+              />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function normalizeHistoryMessages(history: PartnerHistoryMessage[]): ChatMsg[] {
   return history
-    .filter((message) => message.role === "user" || message.role === "assistant")
+    .filter(
+      (message) => message.role === "user" || message.role === "assistant",
+    )
     .map((message) => ({
       role: message.role as "user" | "assistant",
-      content: message.content,
+      content:
+        message.sender_id === "cron" && message.role === "user"
+          ? ""
+          : message.content,
+      scheduledDescription: scheduledDescription(message),
+      messageTime: message.timestamp,
+      scheduledJobId:
+        typeof message.metadata?.scheduled_job_id === "string"
+          ? message.metadata.scheduled_job_id
+          : undefined,
+      scheduledTrigger: message.role === "user" && message.sender_id === "cron",
       activityId:
         typeof message.metadata?.activity_id === "string"
           ? message.metadata.activity_id
@@ -219,7 +347,11 @@ function sentAttachmentsForMessage(
   }));
 }
 
-function AttachmentStrip({ attachments }: { attachments?: PartnerMessageAttachment[] }) {
+function AttachmentStrip({
+  attachments,
+}: {
+  attachments?: PartnerMessageAttachment[];
+}) {
   if (!attachments?.length) return null;
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -291,6 +423,7 @@ export default function PartnerChat({
   sharedAcrossBrowsers = false,
   onSelectionStale,
   embedded = false,
+  canEditTasks = false,
 }: {
   partnerId: string;
   partnerName: string;
@@ -301,9 +434,13 @@ export default function PartnerChat({
    *  Archive tab can switch which conversation the Chat tab is on. */
   sessionKey: string;
   /** Rotate to a different session (new / branch / resume / delete-current). */
-  onSessionKeyChange?: (key: string, alreadySaved?: boolean) => void | Promise<void>;
+  onSessionKeyChange?: (
+    key: string,
+    alreadySaved?: boolean,
+  ) => void | Promise<void>;
   /** Keep an embedded consultation on its bound conversation. */
   embedded?: boolean;
+  canEditTasks?: boolean;
   onToast?: (message: string) => void;
   /** Lifts the settled conversation up so the page header can export it.
    *  Fires only on discrete message events (send / turn done / clear), not
@@ -318,6 +455,10 @@ export default function PartnerChat({
   onSelectionStale?: () => void | Promise<void>;
 }) {
   const { t } = useTranslation();
+  const [editingTask, setEditingTask] = useState<{
+    message: ChatMsg;
+    session: string;
+  } | null>(null);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [olderBefore, setOlderBefore] = useState<number | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -366,15 +507,18 @@ export default function PartnerChat({
   const loadedTotalRef = useRef(0);
   const oldestIndexRef = useRef(0);
   const refreshInFlightRef = useRef(false);
-  const downloadGeneratedAttachment = useCallback((attachment: MessageAttachment) => {
-    if (!attachment.url) return;
-    const link = document.createElement("a");
-    link.href = attachment.url;
-    link.download = attachment.filename || "download";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  }, []);
+  const downloadGeneratedAttachment = useCallback(
+    (attachment: MessageAttachment) => {
+      if (!attachment.url) return;
+      const link = document.createElement("a");
+      link.href = attachment.url;
+      link.download = attachment.filename || "download";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    },
+    [],
+  );
   useEffect(() => onBusyChange?.(streaming), [onBusyChange, streaming]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
   // Attach to an in-flight turn only AFTER history has loaded, so the replay's
@@ -389,16 +533,20 @@ export default function PartnerChat({
     scrollToBottom,
     handleScroll,
   } = useChatAutoScroll({
-    hasMessages: messages.length > 0 || draft !== null || externalDrafts.length > 0,
+    hasMessages:
+      messages.length > 0 || draft !== null || externalDrafts.length > 0,
     isStreaming: streaming || externalDrafts.length > 0,
     // PartnerComposer sits outside the scrollport and currently exposes no
     // measured-height callback. Sending explicitly re-arms the shared hook
     // below, while streamed content changes drive its normal pin logic.
     composerHeight: 0,
     messageCount: messages.length + (draft ? 1 : 0) + externalDrafts.length,
-    lastMessageContent: externalDrafts.at(-1)?.content ?? draft?.content ?? lastMessage?.content,
+    lastMessageContent:
+      externalDrafts.at(-1)?.content ?? draft?.content ?? lastMessage?.content,
     lastEventCount:
-      externalDrafts.at(-1)?.events.length ?? draft?.events.length ?? lastMessage?.events?.length,
+      externalDrafts.at(-1)?.events.length ??
+      draft?.events.length ??
+      lastMessage?.events?.length,
   });
 
   const tryAttach = useCallback(() => {
@@ -424,7 +572,9 @@ export default function PartnerChat({
   // arrives live over the activity feed, but must not leak into a resumed or
   // archived web session after refresh.
   const resourceReset0 = JSON.stringify([partnerId, sessionKey]);
-  const [resourceReset0Previous, resourceReset0Remember] = useState<string | null>(null);
+  const [resourceReset0Previous, resourceReset0Remember] = useState<
+    string | null
+  >(null);
   if (resourceReset0Previous !== resourceReset0) {
     resourceReset0Remember(resourceReset0);
     setMessages([]);
@@ -463,7 +613,14 @@ export default function PartnerChat({
     return () => {
       cancelled = true;
     };
-  }, [partnerId, sessionKey, historyRetry, scrollToBottom, shouldAutoScrollRef, tryAttach]);
+  }, [
+    partnerId,
+    sessionKey,
+    historyRetry,
+    scrollToBottom,
+    shouldAutoScrollRef,
+    tryAttach,
+  ]);
 
   const loadOlder = useCallback(async () => {
     if (olderBefore === null || loadingOlder) return;
@@ -479,12 +636,16 @@ export default function PartnerChat({
     })
       .then(async (page) => {
         if (sessionKeyRef.current !== key) return;
-        setMessages((current) => [...normalizeHistoryMessages(page.messages), ...current]);
+        setMessages((current) => [
+          ...normalizeHistoryMessages(page.messages),
+          ...current,
+        ]);
         setOlderBefore(page.next_before);
         oldestIndexRef.current = page.start;
         requestAnimationFrame(() => {
           if (sessionKeyRef.current !== key || !container) return;
-          container.scrollTop = previousTop + container.scrollHeight - previousHeight;
+          container.scrollTop =
+            previousTop + container.scrollHeight - previousHeight;
         });
       })
       .catch((error) => {
@@ -535,13 +696,22 @@ export default function PartnerChat({
             before,
             limit: 60,
           });
-          if (sessionKeyRef.current !== key || streamingRef.current || pendingSendRef.current)
+          if (
+            sessionKeyRef.current !== key ||
+            streamingRef.current ||
+            pendingSendRef.current
+          )
             return;
           chunks.unshift(older.messages);
           before = older.next_before;
           firstIndex = older.start;
         }
-        if (sessionKeyRef.current !== key || streamingRef.current || pendingSendRef.current) return;
+        if (
+          sessionKeyRef.current !== key ||
+          streamingRef.current ||
+          pendingSendRef.current
+        )
+          return;
         setMessages((current) =>
           streamingRef.current || pendingSendRef.current
             ? current
@@ -614,6 +784,9 @@ export default function PartnerChat({
         activity_id?: string;
         channel?: string;
         external?: boolean;
+        scheduled_trigger?: boolean;
+        scheduled_description?: string;
+        scheduled_job_id?: string;
       };
       try {
         data = JSON.parse(String(message.data));
@@ -636,7 +809,9 @@ export default function PartnerChat({
             content: "",
           });
           setMessages((msgs) =>
-            msgs.some((msg) => msg.activityId === activityId && msg.role === "user")
+            msgs.some(
+              (msg) => msg.activityId === activityId && msg.role === "user",
+            )
               ? msgs
               : [
                   ...msgs,
@@ -666,7 +841,10 @@ export default function PartnerChat({
           const finished = externalLive.get(activityId);
           externalLive.delete(activityId);
           setMessages((msgs) =>
-            msgs.some((msg) => msg.activityId === activityId && msg.role === "assistant")
+            msgs.some(
+              (msg) =>
+                msg.activityId === activityId && msg.role === "assistant",
+            )
               ? msgs
               : [
                   ...msgs,
@@ -675,7 +853,9 @@ export default function PartnerChat({
                     content: data.content || finished?.content || "",
                     activityId,
                     channel: data.channel,
-                    events: finished?.events.length ? finished.events : undefined,
+                    events: finished?.events.length
+                      ? finished.events
+                      : undefined,
                   },
                 ],
           );
@@ -712,7 +892,9 @@ export default function PartnerChat({
         setReconciling(false);
         if (data.type === "stale_session") {
           void onSelectionStale?.();
-          onToast?.(t("Conversation changed in another browser. Please retry."));
+          onToast?.(
+            t("Conversation changed in another browser. Please retry."),
+          );
         } else {
           onToast?.(t("This conversation is already replying. Please wait."));
         }
@@ -722,23 +904,34 @@ export default function PartnerChat({
         acceptedRef.current = true;
         return;
       }
-      if (data.type === "attach_busy" && data.session_key === sessionKeyRef.current) {
+      if (
+        data.type === "attach_busy" &&
+        data.session_key === sessionKeyRef.current
+      ) {
         if (orphanPendingRef.current) {
           window.setTimeout(() => {
-            if (!orphanPendingRef.current || sessionKeyRef.current !== data.session_key) return;
+            if (
+              !orphanPendingRef.current ||
+              sessionKeyRef.current !== data.session_key
+            )
+              return;
             attachedRef.current = false;
             tryAttach();
           }, 2_000);
         }
         return;
       }
-      if (data.type === "attach_idle" && data.session_key === sessionKeyRef.current) {
+      if (
+        data.type === "attach_idle" &&
+        data.session_key === sessionKeyRef.current
+      ) {
         if (!orphanPendingRef.current) return;
         const key = data.session_key;
         const pending = pendingSendRef.current;
         void getPartnerHistoryPage(partnerId, key, { limit: 60 })
           .then((page) => {
-            if (sessionKeyRef.current !== key || !orphanPendingRef.current) return;
+            if (sessionKeyRef.current !== key || !orphanPendingRef.current)
+              return;
             const persisted =
               pending &&
               page.messages.some(
@@ -762,7 +955,8 @@ export default function PartnerChat({
           .catch(() => {
             if (sessionKeyRef.current !== key) return;
             window.setTimeout(() => {
-              if (!orphanPendingRef.current || sessionKeyRef.current !== key) return;
+              if (!orphanPendingRef.current || sessionKeyRef.current !== key)
+                return;
               attachedRef.current = false;
               tryAttach();
             }, 2_000);
@@ -833,18 +1027,41 @@ export default function PartnerChat({
         setStreaming(false);
         publishNow();
       } else if (data.type === "proactive") {
-        setMessages((msgs) => [...msgs, { role: "assistant", content: data.content ?? "" }]);
+        if (data.session_key && data.session_key !== sessionKeyRef.current)
+          return;
+        setMessages((msgs) => [
+          ...msgs,
+          ...(data.scheduled_trigger
+            ? [
+                {
+                  role: "user" as const,
+                  content: "",
+                  scheduledTrigger: true,
+                  messageTime: new Date().toISOString(),
+                  scheduledJobId: data.scheduled_job_id,
+                  scheduledDescription: data.scheduled_description,
+                },
+              ]
+            : []),
+          { role: "assistant", content: data.content ?? "" },
+        ]);
       } else if (data.type === "error") {
         const rejected = !acceptedRef.current ? pendingSendRef.current : null;
         if (rejected) {
           pendingSendRef.current = null;
-          setMessages((current) => current.filter((item) => item.optimisticId !== rejected.id));
+          setMessages((current) =>
+            current.filter((item) => item.optimisticId !== rejected.id),
+          );
           setRestoreDraft(rejected);
           onToast?.(data.content ?? t("Action failed"));
         } else {
           setMessages((msgs) => [
             ...msgs,
-            { role: "assistant", content: data.content ?? "Error", error: true },
+            {
+              role: "assistant",
+              content: data.content ?? "Error",
+              error: true,
+            },
           ]);
         }
         live = null;
@@ -866,7 +1083,9 @@ export default function PartnerChat({
         onMessage: handleMessage,
         onDisconnect: () => {
           setConnected(false);
-          orphanPendingRef.current = Boolean(pendingSendRef.current || streamingRef.current);
+          orphanPendingRef.current = Boolean(
+            pendingSendRef.current || streamingRef.current,
+          );
           if (orphanPendingRef.current) setReconciling(true);
           setStreaming(false);
           externalLive.clear();
@@ -874,13 +1093,17 @@ export default function PartnerChat({
         },
       },
       {
-        shouldReconnect: () => document.visibilityState === "visible" && navigator.onLine !== false,
+        shouldReconnect: () =>
+          document.visibilityState === "visible" && navigator.onLine !== false,
       },
     );
     connectionRef.current = connection;
 
     const wakeWhenActive = () => {
-      if (document.visibilityState === "visible" && navigator.onLine !== false) {
+      if (
+        document.visibilityState === "visible" &&
+        navigator.onLine !== false
+      ) {
         connection.wake();
       }
     };
@@ -904,20 +1127,24 @@ export default function PartnerChat({
   // Report the settled transcript to the parent for header export controls.
   useEffect(() => {
     onMessagesChange?.(
-      messages.map((msg) => ({
-        role: msg.role,
-        content: msg.content,
-        attachments: msg.attachments?.map((a) => ({
-          type: a.type,
-          filename: a.filename,
-          mime_type: a.mimeType,
+      messages
+        .filter((msg) => !msg.scheduledTrigger)
+        .map((msg) => ({
+          role: msg.role,
+          content: msg.content,
+          attachments: msg.attachments?.map((a) => ({
+            type: a.type,
+            filename: a.filename,
+            mime_type: a.mimeType,
+          })),
         })),
-      })),
     );
   }, [messages, onMessagesChange]);
 
   const sendStop = useCallback(() => {
-    connectionRef.current?.send(JSON.stringify({ action: "stop", session_key: sessionKey }));
+    connectionRef.current?.send(
+      JSON.stringify({ action: "stop", session_key: sessionKey }),
+    );
   }, [sessionKey]);
 
   // Escape interrupts a streaming answer. Bound on `window` rather than the
@@ -969,14 +1196,20 @@ export default function PartnerChat({
               await onSessionKeyChange?.(next);
             }
           } catch (error) {
-            onToast?.(error instanceof Error ? error.message : t("Action failed"));
+            onToast?.(
+              error instanceof Error ? error.message : t("Action failed"),
+            );
           }
           break;
         }
         case "/branch": {
           const next = freshPartnerSessionKey();
           try {
-            const result = await branchPartnerSession(partnerId, sessionKey, next);
+            const result = await branchPartnerSession(
+              partnerId,
+              sessionKey,
+              next,
+            );
             onToast?.(
               t("Branched — the original is archived as {{id}}", {
                 id: sessionKey,
@@ -990,7 +1223,11 @@ export default function PartnerChat({
               await onSessionKeyChange?.(next); // history reload picks up the copy
             }
           } catch (error) {
-            onToast?.(error instanceof Error ? error.message : t("Nothing to branch yet."));
+            onToast?.(
+              error instanceof Error
+                ? error.message
+                : t("Nothing to branch yet."),
+            );
           }
           break;
         }
@@ -1087,7 +1324,10 @@ export default function PartnerChat({
   );
 
   const handleSend = useCallback(
-    (content: string, attachments: PartnerPendingAttachment[]): boolean | "handled" => {
+    (
+      content: string,
+      attachments: PartnerPendingAttachment[],
+    ): boolean | "handled" => {
       if (
         streaming ||
         reconciling ||
@@ -1102,7 +1342,8 @@ export default function PartnerChat({
       // During the answer, the shared hook releases that mode as soon as the
       // user scrolls upward and only re-arms near the bottom.
       shouldAutoScrollRef.current = true;
-      const command = attachments.length === 0 ? parseClientCommand(content) : null;
+      const command =
+        attachments.length === 0 ? parseClientCommand(content) : null;
       if (command) {
         if (command.command !== "/sessions" && command.command !== "/stop") {
           commandBusyRef.current = true;
@@ -1200,7 +1441,9 @@ export default function PartnerChat({
               size={56}
             />
             <div>
-              <p className="text-[15px] font-medium text-[var(--foreground)]">{partnerName}</p>
+              <p className="text-[15px] font-medium text-[var(--foreground)]">
+                {partnerName}
+              </p>
               <p className="mt-1 max-w-sm text-[12.5px] text-[var(--muted-foreground)]">
                 {t(
                   "Say hello — channels are optional, and any connected channel shares this partner's memory.",
@@ -1220,17 +1463,52 @@ export default function PartnerChat({
                 {loadingOlder ? t("Loading...") : t("Load older messages")}
               </button>
             ) : null}
+            {editingTask && editingTask.session === sessionKey && (
+              <PartnerTaskEditor
+                partnerId={partnerId}
+                partnerName={partnerName}
+                sessionKey={sessionKey}
+                jobId={editingTask.message.scheduledJobId}
+                messageTime={editingTask.message.messageTime}
+                description={editingTask.message.scheduledDescription ?? ""}
+                onClose={() => setEditingTask(null)}
+                onSaved={() => {
+                  setEditingTask(null);
+                  onToast?.(t("Task scheduled"));
+                }}
+              />
+            )}
             {messages.map((msg, i) =>
-              msg.role === "user" ? (
+              msg.scheduledTrigger ? (
+                <ScheduledTrigger
+                  key={i}
+                  description={msg.scheduledDescription}
+                  onEdit={
+                    canEditTasks &&
+                    (!msg.channel || msg.channel === "web") &&
+                    msg.scheduledDescription
+                      ? () =>
+                          setEditingTask({ message: msg, session: sessionKey })
+                      : undefined
+                  }
+                />
+              ) : msg.role === "user" ? (
                 <div key={i} className="flex justify-end">
                   <div className="max-w-[75%] rounded-2xl bg-[var(--secondary)] px-4 py-2.5 text-[14px] leading-relaxed text-[var(--foreground)] shadow-sm">
-                    {msg.content ? <div className="whitespace-pre-wrap">{msg.content}</div> : null}
+                    {msg.content ? (
+                      <div className="whitespace-pre-wrap">{msg.content}</div>
+                    ) : null}
                     <AttachmentStrip attachments={msg.attachments} />
                   </div>
                 </div>
               ) : (
                 <div key={i} className="flex items-start gap-2.5">
-                  <PartnerAvatar name={partnerName} emoji={emoji} color={color} size={26} />
+                  <PartnerAvatar
+                    name={partnerName}
+                    emoji={emoji}
+                    color={color}
+                    size={26}
+                  />
                   <div className="min-w-0 flex-1">
                     {msg.events && msg.events.length > 0 && (
                       <AssistantActivity
@@ -1244,7 +1522,9 @@ export default function PartnerChat({
                       />
                     )}
                     {msg.error ? (
-                      <p className="text-[13px] text-[var(--destructive)]">{msg.content}</p>
+                      <p className="text-[13px] text-[var(--destructive)]">
+                        {msg.content}
+                      </p>
                     ) : (
                       <InlineFileCardProvider
                         attachments={workspaceAttachments(msg.attachments)}
@@ -1266,7 +1546,12 @@ export default function PartnerChat({
 
             {draft && (
               <div className="flex items-start gap-2.5">
-                <PartnerAvatar name={partnerName} emoji={emoji} color={color} size={26} />
+                <PartnerAvatar
+                  name={partnerName}
+                  emoji={emoji}
+                  color={color}
+                  size={26}
+                />
                 <div className="min-w-0 flex-1">
                   <AssistantActivity
                     events={draft.events}
@@ -1284,7 +1569,10 @@ export default function PartnerChat({
                       onOpen={downloadGeneratedAttachment}
                     >
                       <AssistantResponse content={draft.content} />
-                      <PartnerGeneratedFiles events={draft.events} content={draft.content} />
+                      <PartnerGeneratedFiles
+                        events={draft.events}
+                        content={draft.content}
+                      />
                     </InlineFileCardProvider>
                   ) : null}
                 </div>
@@ -1292,8 +1580,16 @@ export default function PartnerChat({
             )}
 
             {externalDrafts.map((externalDraft) => (
-              <div key={externalDraft.activityId} className="flex items-start gap-2.5">
-                <PartnerAvatar name={partnerName} emoji={emoji} color={color} size={26} />
+              <div
+                key={externalDraft.activityId}
+                className="flex items-start gap-2.5"
+              >
+                <PartnerAvatar
+                  name={partnerName}
+                  emoji={emoji}
+                  color={color}
+                  size={26}
+                />
                 <div className="min-w-0 flex-1">
                   <AssistantActivity
                     events={externalDraft.events}

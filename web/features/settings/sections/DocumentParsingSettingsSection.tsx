@@ -60,13 +60,19 @@ const ENGINE_DESCRIPTION_KEYS: Record<string, string> = {
     "Lightweight, no model downloads or CUDA — runs on low-end / GPU-less machines. PDF/e-book → Markdown and can extract images. PDF and e-book formats only.",
   liteparse:
     "Fast, lightweight PDF parser with spatial text extraction. Markdown output, optional image extraction. No model downloads. Developed by LlamaIndex.",
+  paddle:
+    "Send PDFs and images to PaddleOCR AI Studio for layout-aware Markdown extraction.",
   tika: "Remote Apache Tika server. Broad format support, no local install or model downloads. Point at an existing tika-server container.",
 };
 
 export default function DocumentParsingSettingsPage() {
   const { t } = useTranslation();
   const [liveData, setLiveData] = useState<DocumentParsingPayload | null>(null);
-  const [data, setData] = useStagedSettings("document-parsing", liveData, setLiveData);
+  const [data, setData] = useStagedSettings(
+    "document-parsing",
+    liveData,
+    setLiveData,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { applying: busy, draftRevision } = useSettings();
@@ -109,7 +115,8 @@ export default function DocumentParsingSettingsPage() {
   }, [loadData, draftRevision]);
 
   // Availability is live metadata, even when the editable settings are a draft.
-  const availableEngines = liveData?.available_engines ?? data?.available_engines ?? [];
+  const availableEngines =
+    liveData?.available_engines ?? data?.available_engines ?? [];
   const readiness = liveData?.readiness ?? data?.readiness ?? {};
 
   const putDocumentParsing = async (body: Record<string, unknown>) => {
@@ -156,7 +163,9 @@ export default function DocumentParsingSettingsPage() {
           <ImageDescriptionModelSetting
             value={data.image_description_model ?? null}
             disabled={busy}
-            onChange={(selection) => putDocumentParsing({ image_description_model: selection })}
+            onChange={(selection) =>
+              putDocumentParsing({ image_description_model: selection })
+            }
           />
           <section className="mb-10">
             <header className="mb-3">
@@ -179,7 +188,9 @@ export default function DocumentParsingSettingsPage() {
                     key={engine.id}
                     type="button"
                     disabled={busy}
-                    onClick={() => !active && putDocumentParsing({ engine: engine.id })}
+                    onClick={() =>
+                      !active && putDocumentParsing({ engine: engine.id })
+                    }
                     className={`flex items-start justify-between gap-4 rounded-xl border px-4 py-3 text-left transition-colors disabled:opacity-60 ${
                       active
                         ? "border-[var(--foreground)] bg-[var(--card)]"
@@ -203,7 +214,9 @@ export default function DocumentParsingSettingsPage() {
                         )}
                       </div>
                       <p className="mt-1 text-[12px] text-[var(--muted-foreground)]">
-                        {descriptionKey ? t(descriptionKey) : engine.description}
+                        {descriptionKey
+                          ? t(descriptionKey)
+                          : engine.description}
                       </p>
                     </div>
                   </button>
@@ -216,45 +229,92 @@ export default function DocumentParsingSettingsPage() {
 
           {data.engine === "mineru" && <MinerUEngineSettings />}
 
+          {data.engine === "paddle" && (
+            <SettingSection title={t("PaddleOCR AI Studio")}>
+              <SettingRow
+                title={t("AI Studio access token")}
+                description={t(
+                  "Send PDFs and images to PaddleOCR AI Studio for layout-aware Markdown extraction.",
+                )}
+                control={
+                  <input
+                    type="password"
+                    aria-label={t("AI Studio access token")}
+                    autoComplete="off"
+                    disabled={busy}
+                    className={inputClass}
+                    placeholder={readiness.paddle?.ready ? TOKEN_MASK : ""}
+                    value={String(data.engines.paddle?.api_token ?? "")}
+                    onChange={(event) =>
+                      void putDocumentParsing({
+                        engines: { paddle: { api_token: event.target.value } },
+                      })
+                    }
+                  />
+                }
+              />
+            </SettingSection>
+          )}
+
           {data.engine === "docling" && (
             <DoclingPanel
               slice={data.engines.docling || {}}
               readiness={readiness.docling}
-              available={availableEngines.find((e) => e.id === "docling")?.available ?? false}
+              available={
+                availableEngines.find((e) => e.id === "docling")?.available ??
+                false
+              }
               busy={busy}
               onInstalled={load}
               tokenSet={data.docling?.api_token_set ?? false}
-              onSave={(patch) => putDocumentParsing({ engines: { docling: patch } })}
+              onSave={(patch) =>
+                putDocumentParsing({ engines: { docling: patch } })
+              }
             />
           )}
 
           {data.engine === "markitdown" && (
             <MarkItDownPanel
               slice={data.engines.markitdown || {}}
-              available={availableEngines.find((e) => e.id === "markitdown")?.available ?? false}
+              available={
+                availableEngines.find((e) => e.id === "markitdown")
+                  ?.available ?? false
+              }
               busy={busy}
               onInstalled={load}
-              onSave={(patch) => putDocumentParsing({ engines: { markitdown: patch } })}
+              onSave={(patch) =>
+                putDocumentParsing({ engines: { markitdown: patch } })
+              }
             />
           )}
 
           {data.engine === "pymupdf4llm" && (
             <PyMuPDF4LLMPanel
               slice={data.engines.pymupdf4llm || {}}
-              available={availableEngines.find((e) => e.id === "pymupdf4llm")?.available ?? false}
+              available={
+                availableEngines.find((e) => e.id === "pymupdf4llm")
+                  ?.available ?? false
+              }
               busy={busy}
               onInstalled={load}
-              onSave={(patch) => putDocumentParsing({ engines: { pymupdf4llm: patch } })}
+              onSave={(patch) =>
+                putDocumentParsing({ engines: { pymupdf4llm: patch } })
+              }
             />
           )}
 
           {data.engine === "liteparse" && (
             <LiteParsePanel
               slice={data.engines.liteparse || {}}
-              available={availableEngines.find((e) => e.id === "liteparse")?.available ?? false}
+              available={
+                availableEngines.find((e) => e.id === "liteparse")?.available ??
+                false
+              }
               busy={busy}
               onInstalled={load}
-              onSave={(patch) => putDocumentParsing({ engines: { liteparse: patch } })}
+              onSave={(patch) =>
+                putDocumentParsing({ engines: { liteparse: patch } })
+              }
             />
           )}
 
@@ -263,7 +323,9 @@ export default function DocumentParsingSettingsPage() {
               slice={data.engines.tika || {}}
               readiness={readiness.tika}
               busy={busy}
-              onSave={(patch) => putDocumentParsing({ engines: { tika: patch } })}
+              onSave={(patch) =>
+                putDocumentParsing({ engines: { tika: patch } })
+              }
             />
           )}
         </>
@@ -283,7 +345,11 @@ function TextOnlyPanel() {
     >
       <SettingRow
         title={t("Model status")}
-        control={<ReadinessBadge readiness={{ ready: true, reason: "ready", message: "" }} />}
+        control={
+          <ReadinessBadge
+            readiness={{ ready: true, reason: "ready", message: "" }}
+          />
+        }
       />
     </SettingSection>
   );
@@ -357,7 +423,12 @@ function DoclingPanel({
   onSave: (patch: Record<string, unknown>) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
-  const mode = slice.mode === "remote" ? "remote" : slice.mode === "local" ? "local" : "local";
+  const mode =
+    slice.mode === "remote"
+      ? "remote"
+      : slice.mode === "local"
+        ? "local"
+        : "local";
   const isRemote = mode === "remote";
   const doOcr = Boolean(slice.do_ocr);
   const doTables = slice.do_table_structure !== false;
@@ -380,11 +451,14 @@ function DoclingPanel({
         api_base_url: remoteDraft.url.trim() || DEFAULT_DOCLING_URL,
       };
       if (tokenTouched) body.api_token = tokenDraft;
-      const response = await apiFetch(apiUrl("/api/settings/document-parsing/docling/test"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const response = await apiFetch(
+        apiUrl("/api/settings/document-parsing/docling/test"),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
       const data = (await response.json().catch(() => ({}))) as {
         ok?: boolean;
         message?: string;
@@ -399,7 +473,9 @@ function DoclingPanel({
       }
       setTestResult({
         ok: Boolean(data.ok),
-        message: data.message || (data.ok ? t("Ready to parse.") : t("Connection test failed.")),
+        message:
+          data.message ||
+          (data.ok ? t("Ready to parse.") : t("Connection test failed.")),
       });
     } catch (err) {
       setTestResult({
@@ -425,8 +501,12 @@ function DoclingPanel({
           title={t("Mode")}
           description={
             isRemote
-              ? t("Documents are sent to a Docling Serve server for conversion.")
-              : t("Parsing runs on this machine using the installed docling package.")
+              ? t(
+                  "Docling Serve returns Markdown only here. Use local Docling for structured table, equation and image blocks.",
+                )
+              : t(
+                  "Parsing runs on this machine using the installed docling package.",
+                )
           }
           control={
             <div className="inline-flex rounded-lg border border-[var(--border)] p-0.5">
@@ -480,8 +560,12 @@ function DoclingPanel({
             title={t("API key")}
             description={
               tokenSet
-                ? t("A key is saved. Type to replace it; leave blank to keep it.")
-                : t("Optional. Sent as the X-Api-Key header for a secured server.")
+                ? t(
+                    "A key is saved. Type to replace it; leave blank to keep it.",
+                  )
+                : t(
+                    "Optional. Sent as the X-Api-Key header for a secured server.",
+                  )
             }
             control={
               <input
@@ -555,7 +639,11 @@ function DoclingPanel({
             title={t("OCR scanned pages")}
             description={t("Slower; enable for image-only PDFs.")}
             control={
-              <Toggle checked={doOcr} disabled={busy} onChange={(v) => onSave({ do_ocr: v })} />
+              <Toggle
+                checked={doOcr}
+                disabled={busy}
+                onChange={(v) => onSave({ do_ocr: v })}
+              />
             }
           />
         </SettingSection>
@@ -578,7 +666,11 @@ function DoclingPanel({
         >
           <ReadinessNotice readiness={readiness} />
           {readiness && !readiness.ready && (
-            <ModelDownloadRow engineId="docling" title={t("Docling")} onDownloaded={onInstalled} />
+            <ModelDownloadRow
+              engineId="docling"
+              title={t("Docling")}
+              onDownloaded={onInstalled}
+            />
           )}
           <SettingRow
             title={t("Allow automatic model download")}
@@ -607,11 +699,41 @@ function DoclingPanel({
             title={t("OCR scanned pages")}
             description={t("Slower; enable for image-only PDFs.")}
             control={
-              <Toggle checked={doOcr} disabled={busy} onChange={(v) => onSave({ do_ocr: v })} />
+              <Toggle
+                checked={doOcr}
+                disabled={busy}
+                onChange={(v) => onSave({ do_ocr: v })}
+              />
             }
           />
         </SettingSection>
       )}
+      <SettingSection
+        title={t("Docling enrichments")}
+        description={t(
+          "Optional Docling models for formulas and pictures. Local mode respects automatic model download settings; prefetch required models when downloads are disabled.",
+        )}
+      >
+        {(
+          [
+            ["do_formula_enrichment", "Recognize formulas"],
+            ["do_picture_classification", "Classify pictures"],
+            ["do_picture_description", "Describe pictures with Docling"],
+          ] as const
+        ).map(([key, label]) => (
+          <SettingRow
+            key={key}
+            title={t(label)}
+            control={
+              <Toggle
+                checked={Boolean(slice[key])}
+                disabled={busy}
+                onChange={(value) => onSave({ [key]: value })}
+              />
+            }
+          />
+        ))}
+      </SettingSection>
     </>
   );
 }
@@ -644,13 +766,16 @@ function TikaPanel({
     setTesting(true);
     setTestResult(null);
     try {
-      const response = await apiFetch(apiUrl("/api/settings/document-parsing/tika/test"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          server_url: draftUrl.trim() || DEFAULT_TIKA_URL,
-        }),
-      });
+      const response = await apiFetch(
+        apiUrl("/api/settings/document-parsing/tika/test"),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            server_url: draftUrl.trim() || DEFAULT_TIKA_URL,
+          }),
+        },
+      );
       const data = (await response.json().catch(() => ({}))) as {
         ok?: boolean;
         message?: string;
@@ -665,7 +790,9 @@ function TikaPanel({
       }
       setTestResult({
         ok: Boolean(data.ok),
-        message: data.message || (data.ok ? t("Ready to parse.") : t("Connection test failed.")),
+        message:
+          data.message ||
+          (data.ok ? t("Ready to parse.") : t("Connection test failed.")),
       });
     } catch (err) {
       setTestResult({
@@ -808,7 +935,8 @@ function PyMuPDF4LLMPanel({
 }) {
   const { t } = useTranslation();
   const writeImages = slice.write_images !== false;
-  const imageFormat = typeof slice.image_format === "string" ? slice.image_format : "png";
+  const imageFormat =
+    typeof slice.image_format === "string" ? slice.image_format : "png";
   const imageDpi = typeof slice.image_dpi === "number" ? slice.image_dpi : 150;
 
   if (!available) {
@@ -899,14 +1027,19 @@ function LiteParsePanel({
   onSave: (patch: Record<string, unknown>) => void;
 }) {
   const { t } = useTranslation();
-  const imageMode = typeof slice.image_mode === "string" ? slice.image_mode : "placeholder";
+  const imageMode =
+    typeof slice.image_mode === "string" ? slice.image_mode : "placeholder";
   const extractLinks = slice.extract_links !== false;
   const extractImages = Boolean(slice.extract_images);
   const maxPages = typeof slice.max_pages === "number" ? slice.max_pages : 0;
 
   if (!available) {
     return (
-      <NotInstalledSection engineId="liteparse" title={t("LiteParse")} onInstalled={onInstalled} />
+      <NotInstalledSection
+        engineId="liteparse"
+        title={t("LiteParse")}
+        onInstalled={onInstalled}
+      />
     );
   }
 
@@ -993,7 +1126,12 @@ type JobStatus = {
 // cursor-based log filtered by `kind` → call onDone once on success. Only one
 // job runs server-side at a time, so the kind filter keeps each card's view to
 // its own job.
-function useBackgroundJob(kind: JobKind, startUrl: string, engineId: string, onDone: () => void) {
+function useBackgroundJob(
+  kind: JobKind,
+  startUrl: string,
+  engineId: string,
+  onDone: () => void,
+) {
   const { t } = useTranslation();
   const [job, setJob] = useState<JobStatus | null>(null);
   const [starting, setStarting] = useState(false);
@@ -1005,7 +1143,9 @@ function useBackgroundJob(kind: JobKind, startUrl: string, engineId: string, onD
     const timer = setInterval(async () => {
       try {
         const response = await apiFetch(
-          apiUrl(`/api/settings/document-parsing/job/status?cursor=${cursor.current}`),
+          apiUrl(
+            `/api/settings/document-parsing/job/status?cursor=${cursor.current}`,
+          ),
         );
         if (!response.ok) return;
         const data = (await response.json()) as {
@@ -1158,7 +1298,11 @@ function JobButton({
       disabled={starting}
       className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--foreground)] px-3 py-1.5 text-[12px] font-medium text-[var(--background)] transition-opacity hover:opacity-80 disabled:opacity-40"
     >
-      {starting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+      {starting ? (
+        <Loader2 className="h-3 w-3 animate-spin" />
+      ) : (
+        <Download className="h-3 w-3" />
+      )}
       {label}
     </button>
   );
@@ -1203,7 +1347,9 @@ function NotInstalledSection({
     >
       <div className="space-y-4 px-1 pb-4 text-[12px] leading-relaxed text-[var(--muted-foreground)]">
         <div>
-          <h3 className="font-medium text-[var(--foreground)]">{t("Docker")}</h3>
+          <h3 className="font-medium text-[var(--foreground)]">
+            {t("Docker")}
+          </h3>
           <p>
             {t(
               "Add this extra to DEEPTUTOR_EXTRAS in your existing deployment configuration, preserving other extras. Recreate the same service with its existing configuration and mounts.",
@@ -1220,7 +1366,9 @@ function NotInstalledSection({
           </p>
         </div>
         <div>
-          <h3 className="font-medium text-[var(--foreground)]">{t("Source checkout")}</h3>
+          <h3 className="font-medium text-[var(--foreground)]">
+            {t("Source checkout")}
+          </h3>
           <p>
             {t(
               "Stop DeepTutor. Run from the checkout in the server's Python environment, then restart the same instance.",
@@ -1232,7 +1380,9 @@ function NotInstalledSection({
           </code>
         </div>
         <div>
-          <h3 className="font-medium text-[var(--foreground)]">{t("Wheel installation")}</h3>
+          <h3 className="font-medium text-[var(--foreground)]">
+            {t("Wheel installation")}
+          </h3>
           <p>
             {t(
               "Stop DeepTutor. Run in the server's Python environment, then restart with the same runtime home. Do not run this over a source checkout.",
@@ -1256,12 +1406,17 @@ function NotInstalledSection({
             disabled={checking}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-[var(--foreground)] transition-opacity hover:opacity-80 disabled:opacity-40"
           >
-            {checking && <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />}
+            {checking && (
+              <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
+            )}
             {checking ? t("Checking availability…") : t("Recheck availability")}
           </button>
         }
       />
-      <p role="status" className="px-1 pb-2 text-[12px] text-[var(--muted-foreground)]">
+      <p
+        role="status"
+        className="px-1 pb-2 text-[12px] text-[var(--muted-foreground)]"
+      >
         {checking
           ? t("Checking availability…")
           : checked
@@ -1298,7 +1453,9 @@ function ModelDownloadRow({
     <>
       <SettingRow
         title={t("Download models")}
-        description={t("Fetch the model weights onto the server now — no terminal needed.")}
+        description={t(
+          "Fetch the model weights onto the server now — no terminal needed.",
+        )}
         control={
           <JobButton
             running={job?.state === "running"}

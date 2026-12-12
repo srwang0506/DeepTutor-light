@@ -1,7 +1,9 @@
 """Deferred schemas preserve routing, dependency admission and OpenAPI."""
 
+import asyncio
 import json
 import sys
+import threading
 from types import ModuleType
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, WebSocket
@@ -38,6 +40,37 @@ def fixture_router(monkeypatch, tmp_path):
     monkeypatch.setattr(module, "INDEX_PATH", path)
     monkeypatch.setattr(module, "source_fingerprint", lambda: "fixture")
     return reference, path
+
+
+@pytest.mark.asyncio
+async def test_cold_navigation_shares_import_without_blocking_the_loop(fixture_router, monkeypatch):
+    ref, _ = fixture_router
+    app = FastAPI()
+    loader = module.RouterLoader(app, lazy=True)
+    loader.include(ref, prefix="/api", tags=["fixture"])
+    route = app.routes[-1]
+    started = asyncio.Event()
+    release = threading.Event()
+    loop = asyncio.get_running_loop()
+    original = module.import_module
+    calls = []
+
+    def slow_import(name):
+        calls.append(name)
+        loop.call_soon_threadsafe(started.set)
+        assert release.wait(3)
+        return original(name)
+
+    monkeypatch.setattr(module, "import_module", slow_import)
+    warming = asyncio.create_task(loader.prepare_navigation(frozenset({"/api/items/{item_id}"})))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    request = asyncio.create_task(route.prepare())
+    await asyncio.sleep(0)
+    assert route.loaded is None and not request.done()
+    release.set()
+    await warming
+    assert await request is route.loaded
+    assert len(calls) == 1
 
 
 def test_lazy_routes_keep_validation_methods_redirects_url_generation_and_websockets(

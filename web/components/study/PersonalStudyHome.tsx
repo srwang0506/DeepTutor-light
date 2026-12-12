@@ -191,7 +191,7 @@ function StudyHome({ workspace }: { workspace: string }) {
     ? buildStudyPlan(snapshot, workspace, snapshot.preferences?.now ?? planNow)
     : null
   const first = plan?.selected[0]
-  const text = (a: string, b: string) => (zh ? a : b)
+  const text = (a: string, b: string) => (zh ? a : t(b))
   const validGoals = snapshot?.sources.mastery.filter((t) => t.metadata.status === 'active') ?? []
   const reviewed = snapshot?.summary?.reviewed_today
   return (
@@ -533,6 +533,7 @@ function StudyRow({
   disabled: boolean
   defer: () => void
 }) {
+  const { t } = useTranslation()
   const Icon = icons[item.kind]
   return (
     <li className="study-row">
@@ -541,7 +542,7 @@ function StudyRow({
         <div className="study-row-meta">
           <Icon size={13} />
           {labels[item.kind][zh ? 0 : 1]}
-          <span>· {zh ? `约 ${item.minutes} 分钟` : `~${item.minutes} min`}</span>
+          <span>· {zh ? `约 ${item.minutes} 分钟` : t("~{{value1}} min", { value1: item.minutes })}</span>
         </div>
         <Link className="study-row-title" href={item.href}>
           {item.title}
@@ -553,14 +554,14 @@ function StudyRow({
         <div className="study-row-actions">
           <details>
             <summary>
-              {zh ? '为什么安排这项' : 'Why this suggestion'}
+              {zh ? '为什么安排这项' : t('Why this suggestion')}
               <ChevronDown size={12} />
             </summary>
             <p>{reasons[item.reason][zh ? 0 : 1]}</p>
-            <Link href={item.evidenceHref}>{zh ? '查看原记录' : 'View original record'} →</Link>
+            <Link href={item.evidenceHref}>{zh ? '查看原记录' : t('View original record')} →</Link>
           </details>
           <button disabled={disabled} onClick={defer}>
-            {zh ? '明天再学' : 'Tomorrow'}
+            {zh ? '明天再学' : t('Tomorrow')}
           </button>
         </div>
       </div>

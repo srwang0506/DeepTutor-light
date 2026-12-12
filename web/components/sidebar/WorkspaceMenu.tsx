@@ -41,8 +41,8 @@ export function WorkspaceChoiceList({ onChoose }: { onChoose?: () => void }) {
   const { active, choices, choose } = useWorkspaceChoices()
   return (
     <>
-      <IntentLink role="menuitem" href="/project" onClick={onChoose} className="dt-menu-item"><FolderOpen size={16} /><span>{zh ? '当前项目主页' : 'Current project'}</span></IntentLink>
-      <IntentLink role="menuitem" href="/projects" onClick={onChoose} className="dt-menu-item"><Plus size={16} /><span>{zh ? '所有项目 · 新建项目' : 'All projects · New project'}</span></IntentLink>
+      <IntentLink role="menuitem" href="/project" onClick={onChoose} className="dt-menu-item"><FolderOpen size={16} /><span>{zh ? '当前项目主页' : t('Current project')}</span></IntentLink>
+      <IntentLink role="menuitem" href="/projects" onClick={onChoose} className="dt-menu-item"><Plus size={16} /><span>{zh ? '所有项目 · 新建项目' : t('All projects · New project')}</span></IntentLink>
       <div className="dt-menu-divider" />
       <div className="dt-menu-label">{t('Workspace')}</div>
       {choices.map(row => (

@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 import logging
 import os
 import sys
@@ -117,16 +117,73 @@ async def _application_lifespan(app: FastAPI):
     # Validate configuration consistency
     validate_tool_consistency()
 
+    from deeptutor.services.mcp.network import warn_fake_ip_config_if_set
+
+    warn_fake_ip_config_if_set()
+
     # Build one process-level dependency graph.  Every adapter resolves turns
     # through this container, so a WebSocket cannot accidentally construct a
     # second store/runtime for the same authenticated scope.
-    from deeptutor.app.container import get_application_container
+    from deeptutor.app.container import close_application_container, get_application_container
 
     application_container = getattr(app.state, "application_container", None)
-    if application_container is None:
+    owns_default = application_container is None
+    if owns_default:
         application_container = get_application_container()
-        app.state.application_container = application_container
     await application_container.start()
+    async with (
+        AsyncExitStack() as bus_cleanup,
+        AsyncExitStack() as cleanup,
+        AsyncExitStack() as progress_ports,
+    ):
+        if owns_default:
+            app.state.application_container = application_container
+            cleanup.callback(delattr, app.state, "application_container")
+        cleanup.push_async_callback(_close_runtime_clients)
+        cleanup.push_async_callback(
+            _stop_resource,
+            "application container",
+            close_application_container if owns_default else application_container.close,
+        )
+        await _start_api_services(app, application_container, cleanup, progress_ports, bus_cleanup)
+        if _defer_features:
+            warmup = asyncio.create_task(
+                _router_loader.prepare_navigation(
+                    frozenset(
+                        {
+                            "/api/sessions",
+                            "/api/settings/ui",
+                            "/api/settings/workspace/registrations",
+                        }
+                    )
+                ),
+                name="prepare-navigation",
+            )
+            cleanup.push_async_callback(_cancel_task, warmup)
+        app.state.ready = True
+        try:
+            yield
+        finally:
+            app.state.ready = False
+            logger.info("Application shutdown")
+
+
+async def _cancel_task(task):
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
+
+async def _stop_resource(name, close):
+    try:
+        await close()
+    except Exception:
+        logger.exception("Failed to stop %s", name)
+
+
+async def _start_api_services(app, application_container, cleanup, progress_ports, bus_cleanup):
     if module_enabled("knowledge"):
         from deeptutor.api.utils.progress_broadcaster import ProgressBroadcaster
         from deeptutor.api.utils.task_log_stream import get_task_stream_manager
@@ -136,6 +193,7 @@ async def _application_lifespan(app: FastAPI):
             broadcast=ProgressBroadcaster.get_instance().broadcast,
             emit_task_event=get_task_stream_manager().emit,
         )
+        progress_ports.callback(install_progress_ports, broadcast=None, emit_task_event=None)
     migration_reports = await application_container.run_startup_data_migrations()
     legacy_reports = migration_reports["legacy_chat"]
     migrated_reports = [report for report in legacy_reports if report.get("source_hash")]
@@ -184,6 +242,7 @@ async def _application_lifespan(app: FastAPI):
         from deeptutor.events.event_bus import get_event_bus
 
         event_bus = get_event_bus()
+        bus_cleanup.push_async_callback(_stop_resource, "EventBus", event_bus.stop)
         await event_bus.start()
         logger.info("EventBus started")
     except Exception as e:
@@ -258,18 +317,27 @@ async def _application_lifespan(app: FastAPI):
 
     from deeptutor.modules.services import module_service_callbacks
     from deeptutor.runtime.background_leader import BackgroundLeaderSupervisor
+    from deeptutor.services.codex_auth.scheduler import CodexCatalogRefreshScheduler
 
+    catalog_scheduler = CodexCatalogRefreshScheduler()
     background_supervisor = BackgroundLeaderSupervisor(
         application_container.coordinator,
         application_container.worker_id,
-        start_callbacks=module_service_callbacks("start", application_container),
-        stop_callbacks=module_service_callbacks("stop", application_container),
+        start_callbacks=[
+            *module_service_callbacks("start", application_container),
+            catalog_scheduler.start,
+        ],
+        stop_callbacks=[
+            *module_service_callbacks("stop", application_container),
+            catalog_scheduler.stop,
+        ],
         recovery_callback=application_container.recover_once,
         control_callback=_handle_background_command,
         renew_interval_seconds=application_container.settings.renew_interval_seconds,
         recovery_interval_seconds=application_container.settings.recovery_interval_seconds,
     )
     app.state.background_supervisor = background_supervisor
+    cleanup.push_async_callback(_stop_resource, "background leader", background_supervisor.close)
     await background_supervisor.start()
 
     # Ping PocketBase if configured — logs a warning (not an error) if unreachable
@@ -300,47 +368,16 @@ async def _application_lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"v1 memory migration failed: {e}")
 
-    from deeptutor.studio import builds as studio_builds
+    from deeptutor.studio import builds, integrations, subscriptions
 
-    await asyncio.to_thread(studio_builds.start)
-    from deeptutor.studio import integrations as studio_integrations
-    from deeptutor.studio import subscriptions as studio_subscriptions
+    cleanup.push_async_callback(asyncio.to_thread, builds.shutdown)
+    await asyncio.to_thread(builds.start)
+    for service in (integrations, subscriptions):
+        task = asyncio.create_task(service.background())
+        cleanup.push_async_callback(_cancel_task, task)
 
-    studio_integration_task = asyncio.create_task(studio_integrations.background())
-    studio_subscription_task = asyncio.create_task(studio_subscriptions.background())
-    app.state.ready = True
-    yield
-    studio_integration_task.cancel()
-    try:
-        await studio_integration_task
-    except asyncio.CancelledError:
-        pass
-    studio_subscription_task.cancel()
-    try:
-        await studio_subscription_task
-    except asyncio.CancelledError:
-        pass
-    await asyncio.to_thread(studio_builds.shutdown)
 
-    # Execute on shutdown
-    app.state.ready = False
-    logger.info("Application shutdown")
-
-    if module_enabled("knowledge"):
-        install_progress_ports(broadcast=None, emit_task_event=None)
-
-    try:
-        await background_supervisor.close()
-        logger.info("Leader-owned background services stopped")
-    except Exception as e:
-        logger.warning(f"Failed to stop background leader: {e}")
-
-    try:
-        await application_container.close()
-        logger.info("Application container closed")
-    except Exception as e:
-        logger.warning(f"Failed to close application container: {e}")
-
+async def _close_runtime_clients():
     # Close MCP server connections. Each one owns an AsyncExitStack inside its
     # own task, so they must be torn down here rather than left to interpreter
     # exit (stdio servers would otherwise leak child processes).
@@ -369,16 +406,6 @@ async def _application_lifespan(app: FastAPI):
         logger.info("Agentic LLM client pool closed")
     except Exception as e:
         logger.warning(f"Failed to close agentic LLM client pool: {e}")
-
-    # Stop EventBus
-    try:
-        from deeptutor.events.event_bus import get_event_bus
-
-        event_bus = get_event_bus()
-        await event_bus.stop()
-        logger.info("EventBus stopped")
-    except Exception as e:
-        logger.warning(f"Failed to stop EventBus: {e}")
 
 
 @asynccontextmanager
@@ -556,23 +583,13 @@ except Exception:
 # Runtime settings must be initialized before a router module is imported.
 # A small hosted instance prepares the password and navigation routes up front.
 # Other features retain their original routers and load on their first request.
-import os  # noqa: E402
-
 from deeptutor.api.router_loader import RouterLoader  # noqa: E402
 
 _defer_features = os.environ.get("DEEPTUTOR_DEFER_API_ROUTES") == "1"
 _router_loader = RouterLoader(
     app,
     lazy=_defer_features or os.environ.get("DEEPTUTOR_CHAT_ENGINE") == "typescript-native",
-    warm_paths=(
-        "/api/auth/status",
-        "/api/sessions",
-        "/api/settings/ui",
-        "/api/settings/workspace/registrations",
-        "/api/modules",
-    )
-    if _defer_features
-    else (),
+    warm_paths=("/api/auth/status", "/api/modules") if _defer_features else (),
 )
 
 from deeptutor.api.module_routes import mount_module_routes

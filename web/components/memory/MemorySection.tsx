@@ -27,20 +27,25 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { effectiveResponseLanguage } from "@/context/app-shell-storage";
 import { apiFetch, apiUrl } from "@/lib/api";
 import { knowledgeBaseRoute, notebookRoute } from "@/lib/resource-routes";
 import { bookRoute } from "@/lib/learning-routes";
 import SpaceSectionHeader from "@/components/space/SpaceSectionHeader";
 
-const MarkdownRenderer = dynamic(() => import("@/components/common/MarkdownRenderer"), {
-  ssr: false,
-});
+const MarkdownRenderer = dynamic(
+  () => import("@/components/common/MarkdownRenderer"),
+  {
+    ssr: false,
+  },
+);
 
 // ── Types ────────────────────────────────────────────────────────────
 
 type Layer = "L2" | "L3";
 
-type Surface = "chat" | "notebook" | "quiz" | "kb" | "book" | "partner" | "cowriter";
+type Surface =
+  "chat" | "notebook" | "quiz" | "kb" | "book" | "partner" | "cowriter";
 
 const SURFACES: readonly Surface[] = [
   "chat",
@@ -142,7 +147,7 @@ interface SurfaceMeta {
 const SURFACE_META: Record<Surface, SurfaceMeta> = {
   chat: { icon: MessageSquare, label: "Chat" },
   notebook: { icon: NotebookPen, label: "Notebook" },
-  quiz: { icon: ClipboardList, label: "题库" },
+  quiz: { icon: ClipboardList, label: "Question Bank" },
   kb: { icon: BookOpen, label: "Knowledge base" },
   book: { icon: Library, label: "Book" },
   partner: { icon: Bot, label: "Partner" },
@@ -150,16 +155,17 @@ const SURFACE_META: Record<Surface, SurfaceMeta> = {
 };
 
 const L3_LABELS: Record<string, string> = {
-  recent: "近期总结",
-  profile: "用户画像",
-  scope: "知识 Scope",
-  preferences: "偏好",
+  recent: "Recent summary",
+  profile: "User profile",
+  scope: "Knowledge scope",
+  preferences: "Preferences",
 };
 
 // Entity refs in L2/L3 docs are written as `<surface>:<entity_id>`.
 // The id portion is intentionally permissive (notebook record_id, doc_id,
 // book_id, bot name, session_id, "session:question" composites, kb_name).
-const ENTITY_REF_RE = /\b(chat|notebook|quiz|kb|book|partner|cowriter):[A-Za-z0-9_.\-:]+/g;
+const ENTITY_REF_RE =
+  /\b(chat|notebook|quiz|kb|book|partner|cowriter):[A-Za-z0-9_.\-:]+/g;
 
 function entityAnchorId(ref: string): string {
   // Anchor IDs can't contain ':' cleanly across CSS selectors — flatten
@@ -183,12 +189,22 @@ function parseEntityAnchor(anchor: string): {
 }
 
 function linkifyEntityRefs(content: string): string {
-  return content.replace(ENTITY_REF_RE, (ref) => `[${ref}](#${entityAnchorId(ref)})`);
+  return content.replace(
+    ENTITY_REF_RE,
+    (ref) => `[${ref}](#${entityAnchorId(ref)})`,
+  );
 }
 
-function labelFor(doc: DocOverview): string {
-  if (doc.layer === "L2") return SURFACE_META[doc.key as Surface]?.label ?? doc.key;
-  return L3_LABELS[doc.key] ?? doc.key;
+function labelFor(
+  doc: DocOverview,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  if (doc.layer === "L2") {
+    const key = SURFACE_META[doc.key as Surface]?.label;
+    return key ? t(key) : doc.key;
+  }
+  const key = L3_LABELS[doc.key];
+  return key ? t(key) : doc.key;
 }
 
 function formatTimestamp(value: string | null, fallback: string): string {
@@ -225,12 +241,16 @@ function entityDeepLinkUrl(surface: Surface, ent: Entity): string | null {
     case "partner": {
       // Partner entity.id is `partnerId:sessionKey`. Deep-link to the partner.
       const partnerId = asString(m.partner_id) || ent.id.split(":")[0];
-      return partnerId ? `/partners/${encodeURIComponent(partnerId)}` : "/partners";
+      return partnerId
+        ? `/partners/${encodeURIComponent(partnerId)}`
+        : "/partners";
     }
     case "quiz": {
       // Quiz entity.id is `session:question`. Deep-link to the session.
       const sessionId = asString(m.session_id) || ent.id.split(":")[0];
-      return sessionId ? `/chat/${encodeURIComponent(sessionId)}` : "/learning/practice";
+      return sessionId
+        ? `/chat/${encodeURIComponent(sessionId)}`
+        : "/learning/practice";
     }
     case "kb":
       return knowledgeBaseRoute(ent.id);
@@ -245,7 +265,10 @@ interface MemorySectionProps {
   hideHeader?: boolean; // when true, skips the SpaceSectionHeader (parent page renders its own)
 }
 
-export default function MemorySection({ forcedTab, hideHeader = false }: MemorySectionProps = {}) {
+export default function MemorySection({
+  forcedTab,
+  hideHeader = false,
+}: MemorySectionProps = {}) {
   const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<Tab>(forcedTab ?? "L2");
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
@@ -273,7 +296,11 @@ export default function MemorySection({ forcedTab, hideHeader = false }: MemoryS
   const dismissArchivedBanner = useCallback(() => {
     if (!latestBackup) return;
     if (typeof window !== "undefined") {
-      browserStorage.writeRaw("local", "dt:memory:banner-dismissed", latestBackup);
+      browserStorage.writeRaw(
+        "local",
+        "dt:memory:banner-dismissed",
+        latestBackup,
+      );
     }
     setDismissedBackup(latestBackup);
   }, [latestBackup, setDismissedBackup]);
@@ -291,9 +318,9 @@ export default function MemorySection({ forcedTab, hideHeader = false }: MemoryS
         setLoading(false);
       });
   }, []);
-  const [loadOverviewInputs, setLoadOverviewInputs] = useState<typeof loadOverviewData | null>(
-    null,
-  );
+  const [loadOverviewInputs, setLoadOverviewInputs] = useState<
+    typeof loadOverviewData | null
+  >(null);
   if (loadOverviewInputs !== loadOverviewData) {
     setLoadOverviewInputs(() => loadOverviewData);
     setLoading(true);
@@ -333,11 +360,14 @@ export default function MemorySection({ forcedTab, hideHeader = false }: MemoryS
     if (!selected) return;
     setBusy(true);
     try {
-      await apiFetch(apiUrl(`/api/memory/doc/${selected.layer}/${selected.key}`), {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: editorValue }),
-      });
+      await apiFetch(
+        apiUrl(`/api/memory/doc/${selected.layer}/${selected.key}`),
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: editorValue }),
+        },
+      );
       setContent(editorValue);
       setEditing(false);
       setToast(t("Saved"));
@@ -352,7 +382,9 @@ export default function MemorySection({ forcedTab, hideHeader = false }: MemoryS
   const runUpdate = useCallback(async () => {
     if (!selected) return;
     if (selected.layer === "L3" && selected.key === "preferences") {
-      setToast(t("Preferences is written by the chat assistant, not consolidated."));
+      setToast(
+        t("Preferences is written by the chat assistant, not consolidated."),
+      );
       return;
     }
     setBusy(true);
@@ -363,7 +395,9 @@ export default function MemorySection({ forcedTab, hideHeader = false }: MemoryS
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ language: i18n.language || "en" }),
+          body: JSON.stringify({
+            language: effectiveResponseLanguage(i18n.language),
+          }),
         },
       );
       const reader = res.body?.getReader();
@@ -403,20 +437,29 @@ export default function MemorySection({ forcedTab, hideHeader = false }: MemoryS
 
   // Clicking a `<surface>:<entity_id>` ref inside an L2/L3 doc opens
   // the L1 tab focused on that entity.
-  const handleEntityLinkClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    const link = (e.target as HTMLElement | null)?.closest("a");
-    if (!link) return;
-    const href = link.getAttribute("href") || "";
-    if (!href.startsWith("#entity-")) return;
-    const parsed = parseEntityAnchor(href.slice(1));
-    if (!parsed) return;
-    setTab("L1");
-    setL1Surface(parsed.surface);
-    setL1FocusRef(parsed.ref);
-  }, []);
+  const handleEntityLinkClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const link = (e.target as HTMLElement | null)?.closest("a");
+      if (!link) return;
+      const href = link.getAttribute("href") || "";
+      if (!href.startsWith("#entity-")) return;
+      const parsed = parseEntityAnchor(href.slice(1));
+      if (!parsed) return;
+      setTab("L1");
+      setL1Surface(parsed.surface);
+      setL1FocusRef(parsed.ref);
+    },
+    [],
+  );
 
-  const l2Rows = useMemo(() => (overview?.docs || []).filter((d) => d.layer === "L2"), [overview]);
-  const l3Rows = useMemo(() => (overview?.docs || []).filter((d) => d.layer === "L3"), [overview]);
+  const l2Rows = useMemo(
+    () => (overview?.docs || []).filter((d) => d.layer === "L2"),
+    [overview],
+  );
+  const l3Rows = useMemo(
+    () => (overview?.docs || []).filter((d) => d.layer === "L3"),
+    [overview],
+  );
 
   return (
     <div className="space-y-6">
@@ -489,7 +532,9 @@ export default function MemorySection({ forcedTab, hideHeader = false }: MemoryS
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px,1fr]">
           <div className="space-y-4">
             <DocList
-              title={t(tab === "L2" ? "L2 · Per-surface" : "L3 · Cross-surface")}
+              title={t(
+                tab === "L2" ? "L2 · Per-surface" : "L3 · Cross-surface",
+              )}
               rows={tab === "L2" ? l2Rows : l3Rows}
               selected={selected}
               onSelect={loadDoc}
@@ -528,7 +573,11 @@ export default function MemorySection({ forcedTab, hideHeader = false }: MemoryS
             )}
 
             {stream.length > 0 && (
-              <StreamPanel stages={stream} onDismiss={() => setStream([])} t={t} />
+              <StreamPanel
+                stages={stream}
+                onDismiss={() => setStream([])}
+                t={t}
+              />
             )}
           </div>
         </div>
@@ -548,25 +597,28 @@ interface TabStripProps {
 }
 
 function TabStrip({ tab, onChange, l2Count, l3Count, t }: TabStripProps) {
-  const tabs: Array<{ key: Tab; label: string; count?: number; hint: string }> = [
-    {
-      key: "L1",
-      label: t("L1 · Workspace"),
-      hint: t("Live snapshot of your workspace — one entry per real artifact."),
-    },
-    {
-      key: "L2",
-      label: t("L2 · Per-surface"),
-      count: l2Count,
-      hint: t("Per-surface summaries consolidated from L1 content."),
-    },
-    {
-      key: "L3",
-      label: t("L3 · Cross-surface"),
-      count: l3Count,
-      hint: t("Cross-surface knowledge consolidated from L2."),
-    },
-  ];
+  const tabs: Array<{ key: Tab; label: string; count?: number; hint: string }> =
+    [
+      {
+        key: "L1",
+        label: t("L1 · Workspace"),
+        hint: t(
+          "Live snapshot of your workspace — one entry per real artifact.",
+        ),
+      },
+      {
+        key: "L2",
+        label: t("L2 · Per-surface"),
+        count: l2Count,
+        hint: t("Per-surface summaries consolidated from L1 content."),
+      },
+      {
+        key: "L3",
+        label: t("L3 · Cross-surface"),
+        count: l3Count,
+        hint: t("Cross-surface knowledge consolidated from L2."),
+      },
+    ];
   return (
     <div className="border-b border-[var(--border)]">
       <div className="flex gap-1">
@@ -669,9 +721,9 @@ export function L1View({
         setLoadingSnapshot(false);
       });
   }, [surface, onToast]);
-  const [loadSnapshotInputs, setLoadSnapshotInputs] = useState<typeof loadSnapshotData | null>(
-    null,
-  );
+  const [loadSnapshotInputs, setLoadSnapshotInputs] = useState<
+    typeof loadSnapshotData | null
+  >(null);
   if (loadSnapshotInputs !== loadSnapshotData) {
     setLoadSnapshotInputs(() => loadSnapshotData);
     setLoadingSnapshot(true);
@@ -694,7 +746,9 @@ export function L1View({
         setLoadingChanges(false);
       });
   }, [surface, onToast]);
-  const [loadChangesInputs, setLoadChangesInputs] = useState<typeof loadChangesData | null>(null);
+  const [loadChangesInputs, setLoadChangesInputs] = useState<
+    typeof loadChangesData | null
+  >(null);
   if (loadChangesInputs !== loadChangesData) {
     setLoadChangesInputs(() => loadChangesData);
     setLoadingChanges(true);
@@ -724,7 +778,9 @@ export function L1View({
     return loadKbQueriesData();
   }, [loadKbQueriesData]);
   const resourceReset0 = JSON.stringify([surface]);
-  const [resourceReset0Previous, resourceReset0Remember] = useState<string | null>(null);
+  const [resourceReset0Previous, resourceReset0Remember] = useState<
+    string | null
+  >(null);
   if (resourceReset0Previous !== resourceReset0) {
     resourceReset0Remember(resourceReset0);
     setSnapshot(null);
@@ -778,9 +834,12 @@ export function L1View({
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      const res = await apiFetch(apiUrl(`/api/memory/snapshot/${surface}/refresh`), {
-        method: "POST",
-      });
+      const res = await apiFetch(
+        apiUrl(`/api/memory/snapshot/${surface}/refresh`),
+        {
+          method: "POST",
+        },
+      );
       const data = await res.json();
       const newChanges: ChangeEntryDTO[] = data?.changes || [];
       onToast(
@@ -809,7 +868,7 @@ export function L1View({
                 active={surface === s}
                 onClick={() => onSurfaceChange(s)}
                 icon={meta.icon}
-                label={meta.label}
+                label={t(meta.label)}
               />
             );
           })}
@@ -830,7 +889,10 @@ export function L1View({
                 </span>
               </Tooltip>
             )}
-            <Tooltip label={t("Re-scan workspace and record any changes")} side="top">
+            <Tooltip
+              label={t("Re-scan workspace and record any changes")}
+              side="top"
+            >
               <button
                 onClick={() => void onRefresh()}
                 disabled={refreshing}
@@ -868,7 +930,10 @@ export function L1View({
                 </span>
               </Tooltip>
             )}
-            <Tooltip label={t("Re-scan workspace and record any changes")} side="top">
+            <Tooltip
+              label={t("Re-scan workspace and record any changes")}
+              side="top"
+            >
               <button
                 onClick={() => void onRefresh()}
                 disabled={refreshing}
@@ -1015,7 +1080,10 @@ function SnapshotList({
           )}
         </span>
         {focusRef && (
-          <button onClick={onClearFocus} className="text-[var(--primary)] hover:underline">
+          <button
+            onClick={onClearFocus}
+            className="text-[var(--primary)] hover:underline"
+          >
             {t("Clear focus")}
           </button>
         )}
@@ -1107,7 +1175,11 @@ function EntityRow({ surface, ent, focused, pendingKind, t }: EntityRowProps) {
   return (
     <li id={entityAnchorId(ref)} data-entity-ref={ref}>
       {url ? (
-        <Tooltip label={t("Open in {{label}}", { label: meta.label })} as="div" side="top">
+        <Tooltip
+          label={t("Open in {{label}}", { label: meta.label })}
+          as="div"
+          side="top"
+        >
           <Link href={url} className={`${rowClass} border-b-0`}>
             {inner}
           </Link>
@@ -1217,7 +1289,9 @@ function ChangeRow({ c }: { c: ChangeEntryDTO }) {
       <ChangeGlyph kind={c.kind} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-[var(--muted-foreground)]">
-          <span className="font-medium text-[var(--foreground)]">{c.label || c.entity_id}</span>
+          <span className="font-medium text-[var(--foreground)]">
+            {c.label || c.entity_id}
+          </span>
           <span className="font-mono opacity-70">{c.entity_id}</span>
           <span>{formatTimestamp(c.ts, "")}</span>
         </div>
@@ -1278,10 +1352,14 @@ function KbQueriesList({ loading, queries, t }: KbQueriesListProps) {
             <GitCommit className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-[var(--muted-foreground)]">
-                <span className="font-medium text-[var(--foreground)]">{kb}</span>
+                <span className="font-medium text-[var(--foreground)]">
+                  {kb}
+                </span>
                 <span>{formatTimestamp(q.ts, "")}</span>
               </div>
-              <p className="mt-0.5 truncate text-[12.5px] text-[var(--foreground)]">{query}</p>
+              <p className="mt-0.5 truncate text-[12.5px] text-[var(--foreground)]">
+                {query}
+              </p>
             </div>
           </li>
         );
@@ -1308,7 +1386,8 @@ function DocList({ title, rows, selected, onSelect }: DocListProps) {
       </div>
       <ul>
         {rows.map((row) => {
-          const isActive = selected?.layer === row.layer && selected.key === row.key;
+          const isActive =
+            selected?.layer === row.layer && selected.key === row.key;
           return (
             <li
               key={`${row.layer}-${row.key}`}
@@ -1316,10 +1395,16 @@ function DocList({ title, rows, selected, onSelect }: DocListProps) {
                 isActive ? "bg-[var(--muted)]" : "hover:bg-[var(--muted)]/50"
               }`}
             >
-              <button onClick={() => onSelect(row.layer, row.key)} className="flex-1 text-left">
-                <span className="font-medium text-[var(--foreground)]">{labelFor(row)}</span>
+              <button
+                onClick={() => onSelect(row.layer, row.key)}
+                className="flex-1 text-left"
+              >
+                <span className="font-medium text-[var(--foreground)]">
+                  {labelFor(row, t)}
+                </span>
                 <span className="ml-2 text-[11px] text-[var(--muted-foreground)]">
-                  {row.entry_count} · {formatTimestamp(row.updated_at, t("not built"))}
+                  {row.entry_count} ·{" "}
+                  {formatTimestamp(row.updated_at, t("not built"))}
                 </span>
               </button>
             </li>
@@ -1364,10 +1449,13 @@ function DocPane({
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2">
         <span className="text-[14px] font-medium text-[var(--foreground)]">
           {selected.layer} ·{" "}
-          {labelFor({
-            layer: selected.layer,
-            key: selected.key,
-          } as DocOverview)}
+          {labelFor(
+            {
+              layer: selected.layer,
+              key: selected.key,
+            } as DocOverview,
+            t,
+          )}
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -1383,7 +1471,11 @@ function DocPane({
               disabled={busy}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/10 px-2.5 py-1 text-[12px] font-medium text-[var(--primary)] disabled:opacity-50"
             >
-              {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+              {busy ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Save className="h-3 w-3" />
+              )}
               {t("Save")}
             </button>
           )}
@@ -1413,7 +1505,11 @@ function DocPane({
           />
         ) : content.trim() ? (
           <div onClick={onEntityLinkClick}>
-            <MarkdownRenderer content={renderedContent} variant="prose" className="text-[14px]" />
+            <MarkdownRenderer
+              content={renderedContent}
+              variant="prose"
+              className="text-[14px]"
+            />
           </div>
         ) : (
           <p className="text-[13px] text-[var(--muted-foreground)]">
@@ -1421,7 +1517,9 @@ function DocPane({
               ? t(
                   "Preferences are written when you explicitly tell the chat assistant your preferences (style, language, format).",
                 )
-              : t("Empty. Click Update to consolidate from the current snapshot.")}
+              : t(
+                  "Empty. Click Update to consolidate from the current snapshot.",
+                )}
           </p>
         )}
       </div>
@@ -1451,7 +1549,10 @@ function StreamPanel({ stages, onDismiss, t }: StreamPanelProps) {
       </div>
       <ol className="space-y-2 px-4 py-3 text-[12px]">
         {stages.map((s, i) => (
-          <li key={i} className="rounded bg-[var(--muted)]/50 px-3 py-2 font-mono">
+          <li
+            key={i}
+            className="rounded bg-[var(--muted)]/50 px-3 py-2 font-mono"
+          >
             <span className="font-semibold text-[var(--foreground)]">
               {s.stage}
               {typeof s.turn === "number" ? ` · t${s.turn}` : ""}
@@ -1467,7 +1568,11 @@ function StreamPanel({ stages, onDismiss, t }: StreamPanelProps) {
                 {s.delta}
               </div>
             )}
-            {s.brief && <div className="mt-1 text-[var(--muted-foreground)]">{s.brief}</div>}
+            {s.brief && (
+              <div className="mt-1 text-[var(--muted-foreground)]">
+                {s.brief}
+              </div>
+            )}
             {s.args && Object.keys(s.args).length > 0 && (
               <div className="mt-1 text-[var(--muted-foreground)]">
                 {t("Arguments")}: {JSON.stringify(s.args)}
@@ -1497,8 +1602,16 @@ function StreamPanel({ stages, onDismiss, t }: StreamPanelProps) {
                 {s.report.reason ? ` · ${s.report.reason}` : ""}
               </div>
             )}
-            {s.message && <div className="mt-1 text-[var(--muted-foreground)]">{s.message}</div>}
-            {s.summary && <div className="mt-1 text-[var(--muted-foreground)]">{s.summary}</div>}
+            {s.message && (
+              <div className="mt-1 text-[var(--muted-foreground)]">
+                {s.message}
+              </div>
+            )}
+            {s.summary && (
+              <div className="mt-1 text-[var(--muted-foreground)]">
+                {s.summary}
+              </div>
+            )}
           </li>
         ))}
       </ol>

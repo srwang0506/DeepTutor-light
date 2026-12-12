@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Loader2, MessageSquare } from 'lucide-react'
+import { ArrowLeft, ListTree, Loader2, MessageSquare } from 'lucide-react'
 import { notify } from '@/lib/notifications'
 import { randomUuid } from '@/lib/random-uuid'
 import { learningLibrary } from '@/lib/learning-library'
@@ -19,6 +19,7 @@ import type {
   BookDepth,
   BookDetail,
   BookProposal,
+  GenerationTiming,
   Page,
   Spine,
   LearningCapture,
@@ -27,6 +28,7 @@ import { RESET_BOOK_PROGRESS, emptyBookProgress, reduceBookEvent } from '@/lib/b
 import { bookEventKind, bookEventPageId, useBookStream } from '@/lib/use-book-stream'
 
 import BookChatPanel from './components/BookChatPanel'
+import BookStructureEditor from './components/BookStructureEditor'
 import BookCreator from './components/BookCreator'
 import BookHealthBanner from './components/BookHealthBanner'
 import BookLibrary from './components/BookLibrary'
@@ -114,9 +116,10 @@ function BookPageInner() {
   const [loadingBooks, setLoadingBooks] = useState(true)
   const [booksError, setBooksError] = useState<string | null>(null)
   const [view, setView] = useState<View>(
-    requestedBookId ? 'opening' : requestedLearningCreation() ? 'creator' : 'list',
+    requestedBookId ? 'opening' : requestedLearningCreation() ? 'creator' : 'list'
   )
 
+  const [structureOpen, setStructureOpen] = useState(false)
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null)
   const selectionRequestRef = useRef(0)
   const [detail, setDetail] = useState<BookDetail | null>(null)
@@ -138,6 +141,9 @@ function BookPageInner() {
   const [pendingDeepDiveTopic, setPendingDeepDiveTopic] = useState<string | null>(null)
   const [chatOpen, setChatOpen] = useState(Boolean(requestedChatId))
   const [shownChatId, setShownChatId] = useState(requestedChatId)
+  // Below `lg` the chapter rail becomes a modal drawer; above it stays inline.
+  const [chaptersOpen, setChaptersOpen] = useState(false)
+  const chaptersButtonRef = useRef<HTMLButtonElement | null>(null)
   if (shownChatId !== requestedChatId) {
     setShownChatId(requestedChatId)
     if (requestedChatId) setChatOpen(true)
@@ -148,6 +154,29 @@ function BookPageInner() {
   const [supplementingBlockId, setSupplementingBlockId] = useState<string | null>(null)
   const [learningCaptures, setLearningCaptures] = useState<LearningCapture[]>([])
   const [loadingLearningCaptures, setLoadingLearningCaptures] = useState(false)
+
+  const closeChapters = useCallback(() => {
+    setChaptersOpen(false)
+    window.requestAnimationFrame(() => chaptersButtonRef.current?.focus())
+  }, [])
+
+  useEffect(() => {
+    if (!chaptersOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeChapters()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [chaptersOpen, closeChapters])
+
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 1024px)')
+    const onChange = () => {
+      if (wide.matches) setChaptersOpen(false)
+    }
+    wide.addEventListener('change', onChange)
+    return () => wide.removeEventListener('change', onChange)
+  }, [])
 
   // Phase 5 — live BookEngine progress timeline state.
   const [progress, dispatchProgress] = useReducer(reduceBookEvent, null, emptyBookProgress)
@@ -193,12 +222,12 @@ function BookPageInner() {
         console.error(`${action} failed:`, err)
       }
     },
-    [selectedBookId, t],
+    [selectedBookId, t]
   )
 
   const refreshBooksData = useCallback(async () => {
     return learningLibrary<Book>('books')
-      .then(async (data) => {
+      .then(async data => {
         setBooks(data.items)
         setCanCreateBook(data.can_create)
         setBooksError(null)
@@ -229,7 +258,7 @@ function BookPageInner() {
    */
   const loadBookDetail = useCallback(
     async (id: string, shouldApply: () => boolean = () => true) => {
-      return bookApi.get(id, { includeBlocks: false }).then(async (data) => {
+      return bookApi.get(id, { includeBlocks: false }).then(async data => {
         if (shouldApply()) {
           revisionRef.current = data.book.revision
           setDetail(data)
@@ -237,39 +266,44 @@ function BookPageInner() {
         return data
       })
     },
-    [],
+    []
   )
 
   /** Replace one page in-place, leaving the rest of the book untouched. */
-  const mergePage = useCallback((page: Page) => {
-    setDetail((current) => {
+  const mergePage = useCallback((page: Page, generation?: GenerationTiming | null) => {
+    setDetail(current => {
       if (!current || current.book.id !== page.book_id) return current
-      const index = current.pages.findIndex((p) => p.id === page.id)
+      const index = current.pages.findIndex(p => p.id === page.id)
       if (index < 0) return current
       const pages = [...current.pages]
       pages[index] = page
-      return { ...current, pages }
+      return {
+        ...current,
+        pages,
+        generation:
+          generation && current.generation
+            ? { ...current.generation, ...generation }
+            : current.generation,
+      }
     })
   }, [])
 
   const applyBookRevision = useCallback((revision: number) => {
     revisionRef.current = revision
-    setDetail((current) =>
-      current ? { ...current, book: { ...current.book, revision } } : current,
-    )
+    setDetail(current => (current ? { ...current, book: { ...current.book, revision } } : current))
   }, [])
 
   const hydratePage = useCallback(
     async (pageId: string) => {
       if (!selectedBookId) return
       try {
-        const { page } = await bookApi.getPage(selectedBookId, pageId)
-        mergePage(page)
+        const { page, generation } = await bookApi.getPage(selectedBookId, pageId)
+        mergePage(page, generation)
       } catch (err) {
         console.error('hydratePage failed:', err)
       }
     },
-    [selectedBookId, mergePage],
+    [selectedBookId, mergePage]
   )
 
   const capturesGeneration = useRef(0)
@@ -284,7 +318,7 @@ function BookPageInner() {
         .then(async ({ captures }) => {
           if (generation === capturesGeneration.current) setLearningCaptures(captures)
         })
-        .catch((err) => {
+        .catch(err => {
           if (generation !== capturesGeneration.current) return
           const msg = err instanceof Error ? err.message : String(err)
           notify(t('Could not load learning captures: {{message}}', { message: msg }), {
@@ -297,7 +331,7 @@ function BookPageInner() {
           if (generation === capturesGeneration.current) setLoadingLearningCaptures(false)
         })
     },
-    [t],
+    [t]
   )
 
   // Debounced per page, so a burst of block events costs one fetch.
@@ -312,10 +346,10 @@ function BookPageInner() {
         setTimeout(() => {
           timers.delete(pageId)
           void hydratePage(pageId)
-        }, PAGE_REFRESH_DEBOUNCE_MS),
+        }, PAGE_REFRESH_DEBOUNCE_MS)
       )
     },
-    [hydratePage],
+    [hydratePage]
   )
 
   const bookRefreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -331,7 +365,7 @@ function BookPageInner() {
   useEffect(() => {
     const timers = pageRefreshTimers.current
     return () => {
-      timers.forEach((timer) => clearTimeout(timer))
+      timers.forEach(timer => clearTimeout(timer))
       timers.clear()
       if (bookRefreshTimer.current) clearTimeout(bookRefreshTimer.current)
     }
@@ -374,7 +408,7 @@ function BookPageInner() {
       // BookPausedBanner renders it from `book.status`, which the refresh
       // above has just brought up to date.
     },
-    [scheduleBookRefresh, schedulePageRefresh],
+    [scheduleBookRefresh, schedulePageRefresh]
   )
 
   // One connection per open book, independent of any action in flight —
@@ -391,13 +425,13 @@ function BookPageInner() {
 
   const selectedPage: Page | null = useMemo(() => {
     if (!detail || !selectedPageId) return null
-    return detail.pages.find((p) => p.id === selectedPageId) || null
+    return detail.pages.find(p => p.id === selectedPageId) || null
   }, [detail, selectedPageId])
 
   // Reading order is the page order — the sidebar shows the same sequence.
   const pageNeighbours = useMemo(() => {
     if (!detail || !selectedPageId) return { previous: null, next: null }
-    const index = detail.pages.findIndex((p) => p.id === selectedPageId)
+    const index = detail.pages.findIndex(p => p.id === selectedPageId)
     if (index < 0) return { previous: null, next: null }
     return {
       previous: detail.pages[index - 1] || null,
@@ -453,7 +487,7 @@ function BookPageInner() {
       const data = await loadBookDetail(id, () => selectionRequestRef.current === requestId)
       if (selectionRequestRef.current !== requestId) return
       const hasReadableContent = data.pages.some(
-        (p) => p.status !== 'pending' || (p.block_count ?? p.blocks.length) > 0,
+        p => p.status !== 'pending' || (p.block_count ?? p.blocks.length) > 0
       )
       const canEdit = data.book.can_edit !== false
       if (canEdit && data.book.status === 'draft' && data.book.proposal) {
@@ -472,15 +506,15 @@ function BookPageInner() {
       } else {
         // Resume where the reader left off — that's what `current_page_id` is
         // for, and until now nothing ever read it.
-        const requested = (openPageId && data.pages.find((p) => p.id === openPageId)) || null
-        const resumed = data.pages.find((p) => p.id === data.progress.current_page_id) || null
-        const firstReady = data.pages.find((p) => p.status === 'ready') || null
+        const requested = (openPageId && data.pages.find(p => p.id === openPageId)) || null
+        const resumed = data.pages.find(p => p.id === data.progress.current_page_id) || null
+        const firstReady = data.pages.find(p => p.status === 'ready') || null
         const target = requested || resumed || firstReady || data.pages[0] || null
         setSelectedPageId(target?.id || null)
         setView('reader')
       }
     },
-    [loadBookDetail, requestedBookId, requestedPageId, router],
+    [loadBookDetail, requestedBookId, requestedPageId, router]
   )
 
   // Resource identity belongs in the path: /books/<book>[/pages/<page>].
@@ -497,14 +531,14 @@ function BookPageInner() {
     // The shell is now drawn before the book exists, so a load that fails has
     // to say so and hand the reader back; otherwise the shell is where they
     // stay. Selecting nothing returns to the library and to its URL.
-    void handleSelectBook(requestedBookId, requestedPageId).catch((err) => {
+    void handleSelectBook(requestedBookId, requestedPageId).catch(err => {
       if (lastDeepLinkedBookId.current !== requestedBookId) return
       notify(
         t('{{action}} failed: {{reason}}', {
           action: t('Open book'),
           reason: bookErrorMessage(err, t),
         }),
-        { tone: 'error', durationMs: 8000 },
+        { tone: 'error', durationMs: 8000 }
       )
       console.error('Open book failed:', err)
       void handleSelectBook(null)
@@ -638,7 +672,7 @@ function BookPageInner() {
   const handleConfirmSpine = async (
     spine: Spine,
     autoCompile: boolean,
-    blockTypes: string[] | null,
+    blockTypes: string[] | null
   ) => {
     if (!detail || !canEditBook) return
     setConfirmingSpine(true)
@@ -648,7 +682,7 @@ function BookPageInner() {
         spine,
         autoCompile,
         currentRevision(),
-        blockTypes ?? undefined,
+        blockTypes ?? undefined
       )
       // Claim the token this call just advanced before anything else runs.
       // The refresh below would also pick it up, but the compile that starts
@@ -680,10 +714,11 @@ function BookPageInner() {
             selectedBookId,
             pageId,
             force,
-            currentRevision(),
+            currentRevision()
           )
           applyBookRevision(book_revision)
           mergePage(page)
+          schedulePageRefresh(pageId)
         }
         try {
           await run()
@@ -704,10 +739,19 @@ function BookPageInner() {
         console.error('compilePage failed:', err)
         void loadBookDetail(selectedBookId)
       } finally {
-        setCompilingPageId((current) => (current === pageId ? null : current))
+        setCompilingPageId(current => (current === pageId ? null : current))
       }
     },
-    [selectedBookId, canEditBook, currentRevision, applyBookRevision, mergePage, loadBookDetail, t],
+    [
+      selectedBookId,
+      canEditBook,
+      currentRevision,
+      applyBookRevision,
+      mergePage,
+      schedulePageRefresh,
+      loadBookDetail,
+      t,
+    ]
   )
 
   const handleSelectPage = useCallback(
@@ -718,7 +762,7 @@ function BookPageInner() {
       }
       if (!detail) return
 
-      const page = detail.pages.find((p) => p.id === pageId)
+      const page = detail.pages.find(p => p.id === pageId)
       if (!page) return
       // Hydration is handled by the reader effect below, which fires for
       // every route into a page — including the one that opens the book.
@@ -731,7 +775,7 @@ function BookPageInner() {
         void compilePage(pageId)
       }
     },
-    [detail, canEditBook, compilePage, requestedPageId, router, selectedBookId],
+    [detail, canEditBook, compilePage, requestedPageId, router, selectedBookId]
   )
 
   // A ?page= change on a book that is already open just moves the reader.
@@ -763,9 +807,9 @@ function BookPageInner() {
     void bookApi
       .markVisited(bookId, selectedPage.id)
       .then(({ progress }) =>
-        setDetail((current) =>
-          current && current.book.id === bookId ? { ...current, progress } : current,
-        ),
+        setDetail(current =>
+          current && current.book.id === bookId ? { ...current, progress } : current
+        )
       )
       .catch(() => {
         // Position tracking is best-effort.
@@ -804,8 +848,8 @@ function BookPageInner() {
       if (!detail || !selectedPage) return
       const bookId = detail.book.id
       const { progress } = await bookApi.toggleBookmark(bookId, selectedPage.id)
-      setDetail((current) =>
-        current && current.book.id === bookId ? { ...current, progress } : current,
+      setDetail(current =>
+        current && current.book.id === bookId ? { ...current, progress } : current
       )
     })
 
@@ -818,7 +862,7 @@ function BookPageInner() {
         pageId,
         block.id,
         undefined,
-        currentRevision(),
+        currentRevision()
       )
       applyBookRevision(book_revision)
     } catch (err) {
@@ -840,7 +884,7 @@ function BookPageInner() {
         detail.book.id,
         selectedPage.id,
         block.id,
-        currentRevision(),
+        currentRevision()
       )
       applyBookRevision(book_revision)
       await hydratePage(selectedPage.id)
@@ -849,7 +893,7 @@ function BookPageInner() {
   const handleMoveBlock = async (block: Block, direction: 'up' | 'down') =>
     guard('Move block', async () => {
       if (!detail || !selectedPage) return
-      const idx = selectedPage.blocks.findIndex((b) => b.id === block.id)
+      const idx = selectedPage.blocks.findIndex(b => b.id === block.id)
       if (idx < 0) return
       const newPos = direction === 'up' ? idx - 1 : idx + 1
       if (newPos < 0 || newPos >= selectedPage.blocks.length) return
@@ -858,7 +902,7 @@ function BookPageInner() {
         selectedPage.id,
         block.id,
         newPos,
-        currentRevision(),
+        currentRevision()
       )
       applyBookRevision(book_revision)
       await hydratePage(selectedPage.id)
@@ -906,7 +950,7 @@ function BookPageInner() {
         applyBookRevision(result.book_revision)
         // A deep dive adds a page, so the chapter list itself changed.
         const refreshed = await loadBookDetail(detail.book.id)
-        const newPage = refreshed.pages.find((p) => p.id === result.page.id)
+        const newPage = refreshed.pages.find(p => p.id === result.page.id)
         if (newPage) {
           setSelectedPageId(newPage.id)
           mergePage(result.page)
@@ -936,8 +980,8 @@ function BookPageInner() {
       })
       if (pendingQuizSubmissions.current.get(key)?.id === submissionId) {
         pendingQuizSubmissions.current.delete(key)
-        setDetail((current) =>
-          current && current.book.id === bookId ? { ...current, progress } : current,
+        setDetail(current =>
+          current && current.book.id === bookId ? { ...current, progress } : current
         )
       }
     })
@@ -960,7 +1004,7 @@ function BookPageInner() {
         detail.book.id,
         pageId,
         topic,
-        currentRevision(),
+        currentRevision()
       )
       applyBookRevision(book_revision)
       await hydratePage(pageId)
@@ -981,15 +1025,15 @@ function BookPageInner() {
 
   const applyCapturePatch = useCallback(
     (capture: LearningCapture) => {
-      setLearningCaptures((current) =>
+      setLearningCaptures(current =>
         refreshCapturesSorted(
-          current.some((item) => item.id === capture.id)
-            ? current.map((item) => (item.id === capture.id ? capture : item))
-            : [capture, ...current],
-        ),
+          current.some(item => item.id === capture.id)
+            ? current.map(item => (item.id === capture.id ? capture : item))
+            : [capture, ...current]
+        )
       )
     },
-    [refreshCapturesSorted],
+    [refreshCapturesSorted]
   )
 
   const handleCaptureSelection = async (payload: {
@@ -1039,10 +1083,18 @@ function BookPageInner() {
       const existing = detail.book.metadata?.page_chat_sessions?.[selectedPage.id]
       if (existing === sessionId) return
       const result = await bookApi.setPageChatSession(detail.book.id, selectedPage.id, sessionId)
-      setDetail((current) =>
-        current && current.book.id === result.book.id ? { ...current, book: result.book } : current,
+      setDetail(current =>
+        current && current.book.id === result.book.id ? { ...current, book: result.book } : current
       )
     })
+
+  const refreshAfterEdit = async () => {
+    if (!selectedBookId) return
+    const data = await loadBookDetail(selectedBookId)
+    if (selectedPageId && data.pages.some(page => page.id === selectedPageId))
+      await hydratePage(selectedPageId)
+    else setSelectedPageId(data.pages[0]?.id || null)
+  }
 
   // ── Render ─────────────────────────────────────────────────────────
 
@@ -1055,257 +1107,343 @@ function BookPageInner() {
 
   const openBook = detail?.book || pendingBook || null
   return (
-    <div className="flex h-full w-full">
-      {/* 「书 / this book」: the book switches to the others from the bar. */}
-      {requestedBookId && openBook && (
-        <BookCrumb id={openBook.id} label={openBook.title || t('Untitled book')} />
-      )}
-      {displayView !== 'list' && displayView !== 'creator' && displayView !== 'opening' && (
-        <BookSidebar
-          book={detail?.book || pendingBook || null}
-          onBackToLibrary={() => void handleSelectBook(null)}
-          pages={detail?.pages || []}
-          selectedPageId={selectedPageId}
-          onSelectPage={handleSelectPage}
-          onRebuild={detail && canEditBook ? () => void handleRebuildBook() : undefined}
-          rebuilding={rebuildingBook}
-          visitedPageIds={detail?.progress.visited_page_ids}
-          bookmarkedPageIds={detail?.progress.bookmarked_page_ids}
-        />
+    <div className="flex h-full w-full min-w-0 flex-col">
+      {/* 「书 / this book」: the book switches to the others from the bar. The
+          row keeps its height before the detail lands so the reader does not
+          jump when the crumb appears. */}
+      {requestedBookId && (
+        <div
+          className={`min-w-0 shrink-0 items-center ${
+            detail?.spine && canEditBook ? 'flex min-h-[30px]' : 'flex min-h-[30px] lg:hidden'
+          }`}
+        >
+          {openBook ? (
+            <BookCrumb id={openBook.id} label={openBook.title || t('Untitled book')} />
+          ) : (
+            <div aria-hidden className="h-[30px] w-40 animate-pulse rounded-md bg-[var(--muted)]" />
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+            {displayView === 'reader' && (
+              <button
+                ref={chaptersButtonRef}
+                type="button"
+                onClick={() => setChaptersOpen(true)}
+                aria-haspopup="dialog"
+                aria-expanded={chaptersOpen}
+                aria-controls="book-chapters-drawer"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)]/40 hover:text-[var(--foreground)] lg:hidden"
+              >
+                <ListTree className="h-3.5 w-3.5" />
+                {t('Chapters')}
+              </button>
+            )}
+            {detail?.spine && canEditBook && (
+              <button className="mr-1 text-xs sm:text-sm" onClick={() => setStructureOpen(true)}>
+                {t('Edit book structure')}
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
-      <main className="relative flex flex-1 overflow-hidden bg-[var(--background)]">
-        {/* One slot, one place, every view. The predecessor put a gradient
+      {chaptersOpen && displayView === 'reader' && (
+        <div className="fixed inset-0 z-[60] lg:hidden">
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-[var(--overlay)]"
+            onClick={closeChapters}
+          />
+          <div
+            id="book-chapters-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('Chapters')}
+            className="absolute inset-y-0 left-0 w-[232px] max-w-[86vw] bg-[var(--secondary)] shadow-xl"
+          >
+            <BookSidebar
+              book={detail?.book || pendingBook || null}
+              onBackToLibrary={() => {
+                setChaptersOpen(false)
+                void handleSelectBook(null)
+              }}
+              pages={detail?.pages || []}
+              selectedPageId={selectedPageId}
+              onSelectPage={pageId => {
+                setChaptersOpen(false)
+                handleSelectPage(pageId)
+              }}
+              onRebuild={detail && canEditBook ? () => void handleRebuildBook() : undefined}
+              rebuilding={rebuildingBook}
+              visitedPageIds={detail?.progress.visited_page_ids}
+              bookmarkedPageIds={detail?.progress.bookmarked_page_ids}
+              onClose={closeChapters}
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="flex min-h-0 min-w-0 flex-1">
+        {displayView === 'opening' && (
+          <div aria-hidden className="hidden w-[232px] shrink-0 lg:block" />
+        )}
+        {displayView !== 'list' && displayView !== 'creator' && displayView !== 'opening' && (
+          <div className="hidden shrink-0 lg:flex">
+            <BookSidebar
+              book={detail?.book || pendingBook || null}
+              onBackToLibrary={() => void handleSelectBook(null)}
+              pages={detail?.pages || []}
+              selectedPageId={selectedPageId}
+              onSelectPage={handleSelectPage}
+              onRebuild={detail && canEditBook ? () => void handleRebuildBook() : undefined}
+              rebuilding={rebuildingBook}
+              visitedPageIds={detail?.progress.visited_page_ids}
+              bookmarkedPageIds={detail?.progress.bookmarked_page_ids}
+            />
+          </div>
+        )}
+
+        <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--background)]">
+          {structureOpen && detail?.spine && canEditBook && (
+            <BookStructureEditor
+              key={detail.book.id}
+              detail={detail}
+              onChanged={refreshAfterEdit}
+              onClose={() => setStructureOpen(false)}
+            />
+          )}
+          {/* One slot, one place, every view. The predecessor put a gradient
             progress card *inside* the creator's scrolling content and a
             second chip floating over the corner, so starting generation
             shoved the page down, finishing it snapped the page back, and the
             two readouts disagreed about what to show. Fixed slot above the
             view: it changes height only when the reader asks it to. */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {displayView !== 'list' && displayView !== 'opening' && (
-            <BookGenerationActivity
-              book={detail?.book || pendingBook || null}
-              pages={detail?.pages || []}
-              spine={detail?.spine}
-              generation={detail?.generation}
-              progress={progress}
-              onOpenPage={detail ? handleSelectPage : undefined}
-              onPause={
-                canEditBook && detail?.book.status === 'compiling'
-                  ? () => void handlePauseBook()
-                  : undefined
-              }
-              onResume={canEditBook && detail ? () => void handleResumeBook() : undefined}
-              pausing={pausingBook}
-              resuming={resumingBook}
-            />
-          )}
-          <div className="min-h-0 flex-1 overflow-hidden">
-            {displayView === 'opening' && (
-              <div
-                role="status"
-                aria-busy="true"
-                className="flex h-full w-full items-center justify-center gap-2 text-[12px] text-[var(--muted-foreground)]"
-              >
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <BookLoadingText />
-              </div>
-            )}
-
-            {displayView === 'list' && (
-              <BookLibrary
-                books={books}
-                loading={loadingBooks}
-                error={booksError}
-                onRetry={() => void refreshBooks()}
-                canCreate={canCreateBook}
-                onNewBook={handleNewBook}
-                onSelectBook={(id) => void handleSelectBook(id)}
-                onDeleteBook={(id) => void handleDeleteBook(id)}
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            {displayView !== 'list' && displayView !== 'opening' && (
+              <BookGenerationActivity
+                book={detail?.book || pendingBook || null}
+                pages={detail?.pages || []}
+                spine={detail?.spine}
+                generation={detail?.generation}
+                progress={progress}
+                onOpenPage={detail ? handleSelectPage : undefined}
+                onPause={
+                  canEditBook && detail?.book.status === 'compiling'
+                    ? () => void handlePauseBook()
+                    : undefined
+                }
+                onResume={canEditBook && detail ? () => void handleResumeBook() : undefined}
+                pausing={pausingBook}
+                resuming={resumingBook}
               />
             )}
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {displayView === 'opening' && (
+                <div
+                  role="status"
+                  aria-busy="true"
+                  className="flex h-full w-full items-center justify-center gap-2 text-[12px] text-[var(--muted-foreground)]"
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <BookLoadingText />
+                </div>
+              )}
 
-            {displayView === 'creator' && (
-              <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-                <BookCreator
-                  back={
-                    <button
-                      type="button"
-                      onClick={() => void handleSelectBook(null)}
-                      className="dt-section-back inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      <ArrowLeft size={14} />
-                      {t('All books')}
-                    </button>
-                  }
-                  book={pendingBook}
-                  onCreate={handleCreate}
-                  loading={creating}
-                  proposal={pendingProposal}
-                  onConfirmProposal={handleConfirmProposal}
-                  confirmLoading={confirmingProposal}
+              {displayView === 'list' && (
+                <BookLibrary
+                  books={books}
+                  loading={loadingBooks}
+                  error={booksError}
+                  onRetry={() => void refreshBooks()}
+                  canCreate={canCreateBook}
+                  onNewBook={handleNewBook}
+                  onSelectBook={id => void handleSelectBook(id)}
+                  onDeleteBook={id => void handleDeleteBook(id)}
                 />
-              </div>
-            )}
+              )}
 
-            {displayView === 'spine' && detail?.spine && (
-              <div className="flex h-full flex-col overflow-hidden">
-                <div className="flex-1 overflow-hidden">
-                  <SpineEditor
-                    key={`${detail.spine.book_id}:${detail.spine.version}`}
-                    spine={detail.spine}
-                    onConfirm={handleConfirmSpine}
-                    loading={confirmingSpine}
-                    depth={detail.book.depth}
-                    initialBlockTypes={
-                      Array.isArray(detail.book.metadata?.block_types)
-                        ? (detail.book.metadata.block_types as string[])
+              {displayView === 'creator' && (
+                <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+                  <BookCreator
+                    back={
+                      <button
+                        type="button"
+                        onClick={() => void handleSelectBook(null)}
+                        className="dt-section-back inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        <ArrowLeft size={14} />
+                        {t('All books')}
+                      </button>
+                    }
+                    book={pendingBook}
+                    onCreate={handleCreate}
+                    loading={creating}
+                    proposal={pendingProposal}
+                    onConfirmProposal={handleConfirmProposal}
+                    confirmLoading={confirmingProposal}
+                  />
+                </div>
+              )}
+
+              {displayView === 'spine' && detail?.spine && (
+                <div className="flex h-full flex-col overflow-hidden">
+                  <div className="flex-1 overflow-hidden">
+                    <SpineEditor
+                      key={`${detail.spine.book_id}:${detail.spine.version}`}
+                      spine={detail.spine}
+                      onConfirm={handleConfirmSpine}
+                      loading={confirmingSpine}
+                      depth={detail.book.depth}
+                      initialBlockTypes={
+                        Array.isArray(detail.book.metadata?.block_types)
+                          ? (detail.book.metadata.block_types as string[])
+                          : undefined
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+
+              {displayView === 'reader' && (
+                // Column layout so banners push the reader down instead of
+                // overflowing it — `PageReader` fills whatever height is left.
+                <div className="flex h-full flex-col overflow-hidden">
+                  <BookPausedBanner
+                    book={detail?.book || null}
+                    onResume={canEditBook ? () => void handleResumeBook() : undefined}
+                    resuming={resumingBook}
+                  />
+                  <BookHealthBanner
+                    bookId={selectedBookId}
+                    refreshKey={detail?.book.updated_at}
+                    expectedRevision={expectedRevision}
+                    onRevisionChange={applyBookRevision}
+                    explorationFailed={!!detail?.book.metadata?.exploration_failed}
+                    onRecompile={
+                      canEditBook
+                        ? pageId => {
+                            setSelectedPageId(pageId)
+                            void compilePage(pageId, true)
+                          }
                         : undefined
                     }
                   />
-                </div>
-              </div>
-            )}
-
-            {displayView === 'reader' && (
-              // Column layout so banners push the reader down instead of
-              // overflowing it — `PageReader` fills whatever height is left.
-              <div className="flex h-full flex-col overflow-hidden">
-                <BookPausedBanner
-                  book={detail?.book || null}
-                  onResume={canEditBook ? () => void handleResumeBook() : undefined}
-                  resuming={resumingBook}
-                />
-                <BookHealthBanner
-                  bookId={selectedBookId}
-                  refreshKey={detail?.book.updated_at}
-                  expectedRevision={expectedRevision}
-                  onRevisionChange={applyBookRevision}
-                  explorationFailed={!!detail?.book.metadata?.exploration_failed}
-                  onRecompile={
-                    canEditBook
-                      ? (pageId) => {
-                          setSelectedPageId(pageId)
-                          void compilePage(pageId, true)
-                        }
-                      : undefined
-                  }
-                />
-                {detail?.book.source === 'shared' && (
-                  <div className="mx-6 mt-3 rounded-lg border border-sky-300/60 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
-                    {canEditBook
-                      ? t(
-                          'Shared book: content edits affect everyone who can access it. Reading progress and captures remain private to you.',
-                        )
-                      : t(
-                          'Shared book (read only): your reading progress, bookmarks and captures remain private to you.',
-                        )}
-                  </div>
-                )}
-                {/* The reader owns the height that is left; the capture inbox
+                  {detail?.book.source === 'shared' && (
+                    <div className="mx-6 mt-3 rounded-lg border border-sky-300/60 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
+                      {canEditBook
+                        ? t(
+                            'Shared book: content edits affect everyone who can access it. Reading progress and captures remain private to you.'
+                          )
+                        : t(
+                            'Shared book (read only): your reading progress, bookmarks and captures remain private to you.'
+                          )}
+                    </div>
+                  )}
+                  {/* The reader owns the height that is left; the capture inbox
                   sits under it at its natural height. Both need this to be a
                   flex column — a plain block here collapses `PageReader`'s
                   `h-full` to auto, which stops the body scrolling and pushes
                   the page-turn footer out of view. */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                  <div className="min-h-0 flex-1 overflow-hidden">
-                    <PageReader
-                      page={selectedPage}
-                      bookId={detail?.book.id}
-                      bookLanguage={detail?.book.language}
-                      loading={!!compilingPageId && compilingPageId === selectedPage?.id}
-                      onRegenerateBlock={
-                        canEditBook ? (block) => void handleRegenerateBlock(block) : undefined
-                      }
-                      onDeleteBlock={
-                        canEditBook ? (block) => void handleDeleteBlock(block) : undefined
-                      }
-                      onMoveBlock={(block, dir) =>
-                        canEditBook ? void handleMoveBlock(block, dir) : undefined
-                      }
-                      onChangeBlockType={(block, t) =>
-                        canEditBook ? void handleChangeBlockType(block, t) : undefined
-                      }
-                      onInsertBlock={canEditBook ? (t) => handleInsertBlock(t) : undefined}
-                      onDeepDive={(topic, blockId) =>
-                        canEditBook ? handleDeepDive(topic, blockId) : undefined
-                      }
-                      onOpenPage={(pageId) => handleSelectPage(pageId)}
-                      onQuizAttempt={(block, args) => void handleQuizAttempt(block, args)}
-                      onRequestSupplement={
-                        canEditBook ? (block) => void handleRequestSupplement(block) : undefined
-                      }
-                      supplementingBlockId={supplementingBlockId}
-                      onUpdateBody={canEditBook ? handleUpdateBody : undefined}
-                      attempts={detail?.progress.quiz_attempts}
-                      previousPage={pageNeighbours.previous}
-                      nextPage={pageNeighbours.next}
-                      onNavigate={handleSelectPage}
-                      bookmarked={
-                        !!selectedPage &&
-                        !!detail?.progress.bookmarked_page_ids.includes(selectedPage.id)
-                      }
-                      onToggleBookmark={() => void handleToggleBookmark()}
-                      pendingDeepDiveTopic={pendingDeepDiveTopic}
-                      onRecompile={
-                        canEditBook && selectedPage
-                          ? () => void compilePage(selectedPage.id, true)
-                          : undefined
-                      }
-                      onCaptureSelection={(payload) =>
-                        void guard('Save selection', () => handleCaptureSelection(payload))
-                      }
-                    />
-                  </div>
-                  {/* The wrapper goes with the panel: a bordered strip with
-                    nothing in it is the same occupied space by another name. */}
-                  {learningCaptures.length > 0 && (
-                    <div className="shrink-0 px-8 py-3">
-                      <LearningCapturePanel
-                        captures={learningCaptures}
-                        loading={loadingLearningCaptures}
-                        onApprove={(capture) =>
-                          void guard('Approve capture', () => handleApproveCapture(capture))
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    <div className="min-h-0 flex-1 overflow-hidden">
+                      <PageReader
+                        page={selectedPage}
+                        bookId={detail?.book.id}
+                        bookLanguage={detail?.book.language}
+                        loading={!!compilingPageId && compilingPageId === selectedPage?.id}
+                        onRegenerateBlock={
+                          canEditBook ? block => void handleRegenerateBlock(block) : undefined
                         }
-                        onReject={(capture) =>
-                          void guard('Reject capture', () => handleRejectCapture(capture))
+                        onDeleteBlock={
+                          canEditBook ? block => void handleDeleteBlock(block) : undefined
+                        }
+                        onMoveBlock={(block, dir) =>
+                          canEditBook ? void handleMoveBlock(block, dir) : undefined
+                        }
+                        onChangeBlockType={(block, t) =>
+                          canEditBook ? void handleChangeBlockType(block, t) : undefined
+                        }
+                        onInsertBlock={canEditBook ? t => handleInsertBlock(t) : undefined}
+                        onDeepDive={(topic, blockId) =>
+                          canEditBook ? handleDeepDive(topic, blockId) : undefined
+                        }
+                        onOpenPage={pageId => handleSelectPage(pageId)}
+                        onQuizAttempt={(block, args) => void handleQuizAttempt(block, args)}
+                        onRequestSupplement={
+                          canEditBook ? block => void handleRequestSupplement(block) : undefined
+                        }
+                        supplementingBlockId={supplementingBlockId}
+                        onUpdateBody={canEditBook ? handleUpdateBody : undefined}
+                        attempts={detail?.progress.quiz_attempts}
+                        previousPage={pageNeighbours.previous}
+                        nextPage={pageNeighbours.next}
+                        onNavigate={handleSelectPage}
+                        bookmarked={
+                          !!selectedPage &&
+                          !!detail?.progress.bookmarked_page_ids.includes(selectedPage.id)
+                        }
+                        onToggleBookmark={() => void handleToggleBookmark()}
+                        pendingDeepDiveTopic={pendingDeepDiveTopic}
+                        onRecompile={
+                          canEditBook && selectedPage
+                            ? () => void compilePage(selectedPage.id, true)
+                            : undefined
+                        }
+                        onCaptureSelection={payload =>
+                          void guard('Save selection', () => handleCaptureSelection(payload))
                         }
                       />
                     </div>
-                  )}
+                    {/* The wrapper goes with the panel: a bordered strip with
+                    nothing in it is the same occupied space by another name. */}
+                    {learningCaptures.length > 0 && (
+                      <div className="shrink-0 px-8 py-3">
+                        <LearningCapturePanel
+                          captures={learningCaptures}
+                          loading={loadingLearningCaptures}
+                          onApprove={capture =>
+                            void guard('Approve capture', () => handleApproveCapture(capture))
+                          }
+                          onReject={capture =>
+                            void guard('Reject capture', () => handleRejectCapture(capture))
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {displayView === 'spine' && !detail?.spine && (
-              <div className="flex h-full items-center justify-center text-[var(--muted-foreground)]">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('Loading spine…')}
-              </div>
-            )}
+              {displayView === 'spine' && !detail?.spine && (
+                <div className="flex h-full items-center justify-center text-[var(--muted-foreground)]">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('Loading spine…')}
+                </div>
+              )}
+            </div>
           </div>
+
+          {displayView === 'reader' && !chatOpen && (
+            <button
+              onClick={() => setChatOpen(true)}
+              className="absolute bottom-20 right-4 inline-flex items-center gap-2 rounded-full bg-[var(--primary)] px-4 py-2 text-sm font-medium text-[var(--primary-foreground)] shadow-lg hover:opacity-90"
+            >
+              <MessageSquare className="h-4 w-4" />
+              {t('Chat')}
+            </button>
+          )}
+
+          {displayView === 'reader' && chatOpen && (
+            <BookChatPanel
+              book={detail?.book || null}
+              page={selectedPage}
+              open={chatOpen}
+              onClose={() => setChatOpen(false)}
+              initialSessionId={selectedPageChatSessionId}
+              onSessionResolved={sessionId => void handlePageChatSession(sessionId)}
+              onBookChanged={refreshAfterEdit}
+            />
+          )}
         </div>
-
-        {displayView === 'reader' && !chatOpen && (
-          <button
-            onClick={() => setChatOpen(true)}
-            className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-full bg-[var(--primary)] px-4 py-2 text-sm font-medium text-[var(--primary-foreground)] shadow-lg hover:opacity-90"
-          >
-            <MessageSquare className="h-4 w-4" />
-            {t('Chat')}
-          </button>
-        )}
-
-        {displayView === 'reader' && chatOpen && (
-          <BookChatPanel
-            book={detail?.book || null}
-            page={selectedPage}
-            open={chatOpen}
-            onClose={() => setChatOpen(false)}
-            initialSessionId={selectedPageChatSessionId}
-            onSessionResolved={(sessionId) => void handlePageChatSession(sessionId)}
-          />
-        )}
-      </main>
+      </div>
     </div>
   )
 }

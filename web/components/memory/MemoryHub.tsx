@@ -88,11 +88,11 @@ export default function MemoryHub() {
     <div className="space-y-9">
       <PageHeader
         icon={Brain}
-        title={i18n.language.startsWith("zh") ? "本项目记忆" : "Project memory"}
+        title={i18n.language.startsWith("zh") ? "本项目记忆" : t("Project memory")}
         description={
           i18n.language.startsWith("zh")
             ? "这里的记忆只属于当前项目。可检查、编辑或删除；外部来源在项目主页中管理。"
-            : "Memory belongs to the current project. Inspect, edit or delete it here; manage external sources from the project home."
+            : t("Memory belongs to the current project. Inspect, edit or delete it here; manage external sources from the project home.")
         }
         action={
           <div className="flex items-center gap-3 text-[12px] text-[var(--muted-foreground)]">

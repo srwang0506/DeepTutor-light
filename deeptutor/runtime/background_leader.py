@@ -71,7 +71,9 @@ class BackgroundLeaderSupervisor:
     async def _run(self) -> None:
         loop = asyncio.get_running_loop()
         next_recovery = 0.0
-        while True:
+        # A callback may finish concurrently with shutdown and consume the
+        # cancellation. Never begin another election once close() detaches us.
+        while self._task is asyncio.current_task():
             try:
                 if self.lease is None:
                     self.lease = await self.coordinator.acquire_leader(self.worker_id)
@@ -82,6 +84,8 @@ class BackgroundLeaderSupervisor:
                     await self._while_leader(self._start_services())
                     next_recovery = loop.time()
 
+                if self._task is not asyncio.current_task():
+                    return
                 if self._leadership_lost.is_set():
                     raise _LeadershipLost
                 await self._while_leader(self._drain_background_commands())
@@ -90,6 +94,8 @@ class BackgroundLeaderSupervisor:
                 if self.recovery_callback is not None and now >= next_recovery:
                     await self._while_leader(self.recovery_callback())
                     next_recovery = now + self.recovery_interval_seconds
+                if self._task is not asyncio.current_task():
+                    return
                 try:
                     await asyncio.wait_for(
                         self._leadership_lost.wait(),
@@ -174,11 +180,11 @@ class BackgroundLeaderSupervisor:
         finally:
             if not operation_task.done():
                 operation_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await operation_task
             lost_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await lost_task
+            # Treat child cancellation as a result. Suppressing CancelledError
+            # around each await also suppressed cancellation of the leader
+            # itself when shutdown raced a successful startup.
+            await asyncio.gather(operation_task, lost_task, return_exceptions=True)
 
     async def _drain_background_commands(self) -> None:
         if self.control_callback is None:
