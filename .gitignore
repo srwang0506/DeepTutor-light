@@ -10,7 +10,12 @@ data/
 /multi-user/
 # Developer and agent documentation is tracked in docs-for-dev/.
 # Keep obsolete local notes and downloaded references out of the repository.
-/docs/
+/docs/*
+!/docs/pages/
+!/docs/contract/
+!/docs/tests/
+/docs/tests/*
+!/docs/tests/docs_surface.json
 /docs-for-use/
 /docs-for-user/
 /design-qa.md
