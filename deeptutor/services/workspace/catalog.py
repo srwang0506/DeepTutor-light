@@ -174,8 +174,54 @@ class WorkspaceCatalogMixin:
     def _builtin_id(self, kind: str) -> str:
         return f"ws_{uuid.uuid5(uuid.NAMESPACE_URL, f'{_owner_id()}:workspace:{kind}').hex}"
 
+    def _reconnect_moved_roots(self, rows: dict[str, dict[str, Any]]) -> None:
+        """Repair stale absolute paths left by a copy of a complete runtime.
+
+        Reuse an existing managed directory only. Never create a replacement,
+        follow a symlink, or redirect a user-selected folder during a read.
+        """
+        managed = None
+        for wid, row in rows.items():
+            if (
+                not row.get("follows_root")
+                or row.get("kind") not in {"general", "system", "workspace"}
+                or not re.fullmatch(r"ws_[0-9a-f]{32}", wid)
+            ):
+                continue
+            old = Path(row["path"])
+            if not old.is_absolute() or old.name != wid or old.parent.name != "workspaces":
+                continue
+            if managed is None:
+                managed = self._managed_root()
+            destination = managed / wid
+            if (
+                old == destination
+                or old.exists()
+                or old.is_symlink()
+                or not destination.is_dir()
+                or destination.is_symlink()
+                or destination.resolve() != destination
+            ):
+                continue
+            self._assert_allowed_root(destination)
+            with self._catalog_connection() as conn:
+                # A concurrent migration or preference edit must win. Only
+                # replace the path of the exact owner and binding observed.
+                conn.execute(
+                    """UPDATE workspaces SET payload=json_set(payload, '$.path', ?)
+                       WHERE id=? AND json_extract(payload, '$.owner_id')=?
+                       AND json_extract(payload, '$.path')=?
+                       AND json_extract(payload, '$.follows_root')=1
+                       AND NOT EXISTS (
+                           SELECT 1 FROM workspaces
+                            WHERE json_extract(payload, '$.path')=?
+                       )""",
+                    (str(destination), wid, _owner_id(), row["path"], str(destination)),
+                )
+
     def _ensure_builtin_workspaces(self) -> None:
         rows = {row["workspace_id"]: row for row in self._catalog()}
+        self._reconnect_moved_roots(rows)
         for kind, name in (("system", "System workspace"), ("general", "General workspace")):
             workspace_id = self._builtin_id(kind)
             if workspace_id in rows:

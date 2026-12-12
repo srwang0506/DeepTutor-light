@@ -24,6 +24,55 @@ def service(tmp_path, monkeypatch):
     return ContentWorkspaceService()
 
 
+def test_moved_runtime_reconnects_existing_managed_directories_only(service, tmp_path):
+    project = service.create_workspace("Project", instructions="Preserve these instructions")
+    detached = tmp_path / "manual"
+    detached.mkdir()
+    external = service.create_workspace("Manual", path=str(detached))
+    original = {r["workspace_id"]: r for r in service.list_workspaces()}
+    managed = service._managed_root()
+    for wid, row in original.items():
+        if row["follows_root"]:
+            (Path(row["path"]) / "sentinel.txt").write_text(wid)
+    old = tmp_path / "retired" / "workspaces"
+    with service._catalog_connection() as conn:
+        for wid in original:
+            conn.execute(
+                "UPDATE workspaces SET payload=json_set(payload, '$.path', ?) WHERE id=?",
+                (str(old / wid), wid),
+            )
+    (managed / external["workspace_id"]).mkdir()
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        views = list(pool.map(lambda _: service.list_workspaces(), range(3)))
+    for rows in views:
+        for row in rows:
+            wid = row["workspace_id"]
+            if row["follows_root"]:
+                assert row["status"] == "ready"
+                assert Path(row["path"]) == managed / wid
+                assert (Path(row["path"]) / "sentinel.txt").read_text() == wid
+            else:
+                assert row["status"] == "invalid"
+                assert row["path"] == str(old / wid)
+    assert service.workspace_instructions(project["workspace_id"]) == "Preserve these instructions"
+    assert not old.exists()
+
+
+def test_missing_folder_is_not_replaced_with_a_symlink(service, tmp_path):
+    row = service.create_workspace("Project")
+    path = Path(row["path"])
+    path.rename(tmp_path / "elsewhere")
+    path.symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    old = tmp_path / "retired" / "workspaces" / row["workspace_id"]
+    with service._catalog_connection() as conn:
+        conn.execute(
+            "UPDATE workspaces SET payload=json_set(payload, '$.path', ?) WHERE id=?",
+            (str(old), row["workspace_id"]),
+        )
+    rows = {r["workspace_id"]: r for r in service.list_workspaces()}
+    assert rows[row["workspace_id"]]["path"] == str(old)
+
+
 def test_registered_identity_survives_rename_archive_and_global_switch(service, tmp_path):
     a = service.create_workspace("Algebra")
     b = service.create_workspace("Biology")
