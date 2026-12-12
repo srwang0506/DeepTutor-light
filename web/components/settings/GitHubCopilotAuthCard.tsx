@@ -92,14 +92,17 @@ export function GitHubCopilotAuthCard({
 
   useEffect(() => {
     mountedRef.current = true;
-    void refresh();
+    const sequence = requestSeqRef.current;
+    queueMicrotask(() => {
+      if (!isStale(sequence)) void refresh();
+    });
     return () => {
       mountedRef.current = false;
       requestSeqRef.current += 1;
       pollAbortRef.current?.abort();
       pollAbortRef.current = null;
     };
-  }, [refresh]);
+  }, [refresh, isStale]);
 
   // Serial polling: never schedule the next GET until the previous one settles.
   useEffect(() => {

@@ -43,7 +43,6 @@ import type { SelectedRecord } from "@/lib/notebook-selection-types";
 import type { SelectedHistorySession } from "@/components/chat/HistorySessionPicker";
 import type { SelectedQuestionEntry } from "@/components/chat/QuestionBankPicker";
 import ChatComposer from "@/components/chat/home/ChatComposer";
-import { ChatMessageList } from "@/features/chat/messages";
 import { TurnNavigator } from "@/components/chat/home/TurnNavigator";
 import SessionLoadingView from "@/components/chat/home/SessionLoadingView";
 import {
@@ -203,6 +202,15 @@ import SelectionActions, {
 } from "@/features/chat/components/SelectionActions";
 import { shouldReturnToChatAfterResearch } from "@/lib/deep-research-report";
 
+// A new conversation needs only the composer. Start loading the transcript
+// alongside an existing session's data when opening a history link.
+const loadTranscript = () =>
+  import("@/features/chat/messages").then((messages) => messages.ChatMessageList);
+const ChatMessageList = dynamic(loadTranscript, {
+  ssr: false,
+  loading: () => <SessionLoadingView />,
+});
+
 const FilePreviewDrawer = dynamic(
   () => import("@/components/chat/preview/FilePreviewDrawer"),
   { ssr: false },
@@ -326,6 +334,9 @@ function capabilityRequiresConfig(value: string | null | undefined): boolean {
 
 export default function ChatWorkspace() {
   const { router, sessionId: sessionIdParam } = useChatRouteSession();
+  useEffect(() => {
+    if (sessionIdParam) void loadTranscript().catch(() => undefined);
+  }, [sessionIdParam]);
   const requestedWorkspaceId = useActiveWorkspaceId() || null;
   const { t } = useTranslation();
   const storedResponseLanguage = useSyncExternalStore(
@@ -1609,7 +1620,7 @@ export default function ChatWorkspace() {
     queueMicrotask(() => { if (active) void refreshKnowledgeBases(); });
     return () => {
       active = false;
-      knowledgeBasesRequest.current++;
+      knowledgeBasesRequest.current += 1;
     };
   }, [refreshKnowledgeBases]);
 

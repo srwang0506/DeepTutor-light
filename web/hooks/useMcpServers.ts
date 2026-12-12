@@ -77,7 +77,7 @@ export function useMcpServers(surface: McpSurface) {
     queueMicrotask(() => { if (active) void load(); });
     return () => {
       active = false;
-      request.current++;
+      request.current += 1;
     };
   }, [load]);
 

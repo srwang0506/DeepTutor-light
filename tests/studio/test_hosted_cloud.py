@@ -2,10 +2,13 @@
 
 import asyncio
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import json
 import os
 import sqlite3
+import sys
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -33,6 +36,35 @@ class Objects:
 
     def paginate(self, *, Bucket, Prefix):
         yield {"Contents": [{"Key": key} for key in self.blocks if key.startswith(Prefix)]}
+
+
+def test_object_client_created_once_and_only_for_file_access(monkeypatch):
+    clients = []
+
+    def client(service, **kwargs):
+        assert service == "s3"
+        clients.append(Objects())
+        return clients[-1]
+
+    monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=client))
+    monkeypatch.setitem(sys.modules, "botocore.config", SimpleNamespace(Config=dict))
+    store = CloudStore(
+        dict(
+            database_url="unused",
+            bucket="test",
+            namespace=uuid4().hex,
+            encryption_key=base64.b64encode(os.urandom(32)).decode(),
+            s3_endpoint="https://test.invalid",
+            s3_region="test",
+            s3_access_key="test",
+            s3_secret_key="test",
+        )
+    )
+    assert not clients
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: store.objects, range(16)))
+    assert len(clients) == 1
+    assert all(result is clients[0] for result in results)
 
 
 @pytest.fixture

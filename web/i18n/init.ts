@@ -1,7 +1,7 @@
 import i18n, { type Resource } from "i18next";
 import { initReactI18next } from "react-i18next";
 
-import enApp from "@/locales/en/app.json";
+import enApp from "@/locales/en/app.json?bootstrap";
 import { normalizeLanguage, type AppLanguage } from "./languages";
 
 export { APP_LANGUAGES, isAppLanguage, normalizeLanguage } from "./languages";
@@ -47,7 +47,7 @@ export function isLanguageReady(language: AppLanguage): boolean {
 function ensureEnglishWorkbench(): Promise<void> {
   if (englishWorkbenchReady) return Promise.resolve();
   if (!englishWorkbenchLoading) {
-    englishWorkbenchLoading = import("@/locales/en/workbench.json")
+    englishWorkbenchLoading = import("./english-workbench")
       .then(({ default: messages }) => {
         i18n.addResourceBundle("en", "app", messages, true, true);
         englishWorkbenchReady = true;

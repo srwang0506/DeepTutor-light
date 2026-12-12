@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from threading import Lock
 import time
 from uuid import uuid4
 import zlib
@@ -50,16 +51,38 @@ class CloudStore:
         if len(key) != 32:
             raise ValueError("The workspace encryption key must contain 32 bytes")
         self.cipher = AESGCM(key)
-        if objects is None:
+        self._objects = objects
+        self._object_lock = Lock()
+        self._object_settings = (
+            {
+                "endpoint_url": settings["s3_endpoint"],
+                "aws_access_key_id": settings["s3_access_key"],
+                "aws_secret_access_key": settings["s3_secret_key"],
+                "region_name": settings["s3_region"],
+            }
+            if objects is None
+            else {}
+        )
+        self.writer = uuid4()
+        self.revision = 0
+        self.manifest = {}
+        self.signatures = {}
+        self.fenced = False
+        self.last_owner_check = 0.0
+
+    @property
+    def objects(self):
+        # State-only restores need no object client. A file restore may start
+        # four downloads at once, so share a single initialized SDK client.
+        with self._object_lock:
+            if self._objects is not None:
+                return self._objects
             import boto3
             from botocore.config import Config
 
-            self.objects = boto3.client(
+            self._objects = boto3.client(
                 "s3",
-                endpoint_url=settings["s3_endpoint"],
-                aws_access_key_id=settings["s3_access_key"],
-                aws_secret_access_key=settings["s3_secret_key"],
-                region_name=settings["s3_region"],
+                **self._object_settings,
                 config=Config(
                     signature_version="s3v4",
                     s3={"addressing_style": "path"},
@@ -68,14 +91,8 @@ class CloudStore:
                     retries={"total_max_attempts": 3},
                 ),
             )
-        else:
-            self.objects = objects
-        self.writer = uuid4()
-        self.revision = 0
-        self.manifest = {}
-        self.signatures = {}
-        self.fenced = False
-        self.last_owner_check = 0.0
+            self._object_settings.clear()
+            return self._objects
 
     def connection(self):
         options = conninfo_to_dict(self.url)
@@ -152,17 +169,22 @@ class CloudStore:
         # The predecessor can finish its last write before we read the manifest.
         # Rollback keeps it authoritative if hydration, decryption or verification fails.
         with self.connection() as db:
-            db.execute("SELECT pg_advisory_xact_lock(775521018)")
-            db.execute(CREATE_WORKSPACES)
-            db.execute(CREATE_BLOCKS)
-            db.execute(
-                "INSERT INTO dt_cloud_workspaces VALUES (%s,%s,0,NULL) ON CONFLICT DO NOTHING",
-                (self.name, self.writer),
-            )
-            revision, sealed = db.execute(
-                "SELECT revision, manifest FROM dt_cloud_workspaces WHERE name=%s FOR UPDATE",
-                (self.name,),
-            ).fetchone()
+            # Send independent statements together. PostgreSQL executes them
+            # in order under the same transaction and holds both locks through
+            # verification. Only the last result is needed before restoring.
+            with db.pipeline():
+                db.execute("SELECT pg_advisory_xact_lock(775521018)")
+                db.execute(CREATE_WORKSPACES)
+                db.execute(CREATE_BLOCKS)
+                db.execute(
+                    "INSERT INTO dt_cloud_workspaces VALUES (%s,%s,0,NULL) ON CONFLICT DO NOTHING",
+                    (self.name, self.writer),
+                )
+                row = db.execute(
+                    "SELECT revision, manifest FROM dt_cloud_workspaces WHERE name=%s FOR UPDATE",
+                    (self.name,),
+                )
+            revision, sealed = row.fetchone()
             manifest = self.decode_manifest(revision, sealed)
             if seed and manifest:
                 raise ValueError("Import requires an empty cloud workspace")

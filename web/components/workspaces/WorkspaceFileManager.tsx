@@ -114,7 +114,7 @@ function OpenFileManager({
     queueMicrotask(() => { if (active) void refresh() })
     return () => {
       active = false
-      request.current++
+      request.current += 1
     }
   }, [refresh])
 

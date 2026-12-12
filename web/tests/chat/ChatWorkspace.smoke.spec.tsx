@@ -105,11 +105,15 @@ vi.mock('next/navigation', async importOriginal => {
   }
 })
 
-vi.mock('next/dynamic', () => ({
-  // ChatWorkspace mounts pickers/modals off-screen via next/dynamic; a null
-  // stub keeps their trees out of the smoke run without touching the shell.
-  default: () => () => null,
-}))
+vi.mock('next/dynamic', async () => {
+  // Keep the transcript probe mounted. Only the off-screen modal and
+  // picker trees are irrelevant to the streaming and retry assertions.
+  const { ChatMessageList } = await import('@/features/chat/messages')
+  return {
+    default: (loader: { name?: string }) =>
+      loader.name === 'loadTranscript' ? ChatMessageList : () => null,
+  }
+})
 
 // The viewer is a separate surface with its own suite; here its imperative
 // handle is a spy so ChatWorkspace's calls into it stay observable.

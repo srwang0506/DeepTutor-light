@@ -6,8 +6,13 @@ module.exports = function compactLocaleLoader(source) {
   const identities = [];
   const translations = [];
   for (const [key, value] of Object.entries(JSON.parse(source))) {
-    if (key === value) identities.push(key);
-    else translations.push([key, value]);
+    // The provider loads literal English phrases alongside the workbench.
+    // Named keys and explicit translations are needed even during bootstrap.
+    if (key === value) {
+      if (this.resourceQuery !== "?bootstrap") identities.push(key);
+    } else if (this.resourceQuery !== "?phrases") {
+      translations.push([key, value]);
+    }
   }
   return `module.exports = Object.fromEntries([
     ...${JSON.stringify(identities)}.map(key => [key, key]),
